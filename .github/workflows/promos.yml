@@ -1,0 +1,58 @@
+# Ежедневный сбор акций АТБ, Сільпо и Аврора → public/data/promos.json и price-history.json,
+# затем публикация сайта. Запуск: каждый день в 07:00 по Киеву и вручную кнопкой «Run workflow».
+#
+# В Киеве летом UTC+3, зимой UTC+2, а cron в GitHub работает по UTC — поэтому два расписания
+# (04:00 и 05:00 UTC); скрипт сам пропускает тот запуск, когда в Киеве не 7 утра.
+name: Promos
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: promos
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Собрать акции
+        id: fetch
+        run: node scripts/promos/fetch-promos.mjs
+
+      - name: Сохранить в репозиторий
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data/promos.json public/data/price-history.json
+          if git diff --cached --quiet; then
+            echo "Изменений нет"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "Акции на $(TZ=Europe/Kyiv date +%Y-%m-%d)"
+            git pull --rebase
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Пуш от имени Actions не запускает другие сценарии сам — запускаем публикацию явно
+      - name: Опубликовать сайт
+        if: steps.commit.outputs.changed == 'true'
+        run: gh workflow run deploy.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

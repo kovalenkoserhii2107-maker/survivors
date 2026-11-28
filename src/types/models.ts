@@ -257,7 +257,8 @@ export interface ImportBatch {
 export type Store = 'atb' | 'silpo' | 'avrora'
 
 export interface Promo {
-  store: Store
+  /** АТБ/Сільпо/Аврора или название другого магазина (для ручных акций) */
+  store: Store | string
   title: string
   oldPrice?: number
   price: number
@@ -268,6 +269,7 @@ export interface Promo {
   validFrom?: ISODate
   validTo?: ISODate
   source: 'parser' | 'manual' | 'ai_photo'
+  addedBy?: string
 }
 
 export interface PantryItem {

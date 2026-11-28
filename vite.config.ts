@@ -41,7 +41,7 @@ export default defineConfig({
         runtimeCaching: [
           {
             // Акции: сначала сеть, без сети — последняя сохранённая версия
-            urlPattern: ({ url }) => url.pathname.endsWith('/data/promos.json'),
+            urlPattern: ({ url }) => /\/data\/(promos|price-history)\.json$/.test(url.pathname),
             handler: 'NetworkFirst',
             options: { cacheName: 'promos-data', expiration: { maxEntries: 5 } },
           },

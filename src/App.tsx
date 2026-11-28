@@ -7,7 +7,8 @@ import { BottomNav } from './components/BottomNav'
 import { useI18n } from './i18n'
 import { useOnline } from './lib/hooks'
 import { DebtsPage } from './pages/DebtsPage'
-import { FoodPage, PromosPage } from './pages/PlaceholderPages'
+import { FoodPage } from './pages/PlaceholderPages'
+import { PromoAddPage, PromoBasicPage, PromosPage } from './pages/promos/PromosPages'
 import { FinancePage } from './pages/FinancePage'
 import { TxPage } from './pages/finance/TxPage'
 import { AccountPage, AccountsPage } from './pages/finance/AccountsPage'
@@ -77,6 +78,8 @@ export default function App() {
           <Route path="/finance/import" element={<ImportPage />} />
           <Route path="/food" element={<FoodPage />} />
           <Route path="/promos" element={<PromosPage />} />
+          <Route path="/promos/add" element={<PromoAddPage />} />
+          <Route path="/promos/basic/:key" element={<PromoBasicPage />} />
           <Route path="/more" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
