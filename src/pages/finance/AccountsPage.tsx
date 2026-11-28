@@ -8,17 +8,19 @@ import type { Account, Currency, Who } from '../../types/models'
 import { useDebtsData } from '../../features/debts/data'
 import { deleteAccount, saveAccount, useFinanceData } from '../../features/finance/data'
 import { useFamily } from '../../features/finance/ui'
+import { formatDay, formatMoney } from '../../lib/format'
 import { BANKS } from '../../features/finance/banks'
 
 const TYPE_ICON = { debit: Wallet, credit: CreditCard, cash: Banknote, savings: PiggyBank }
 const TYPE_COLOR = { debit: 'var(--blue)', credit: 'var(--red)', cash: 'var(--green)', savings: 'var(--indigo)' }
 
 export function AccountsPage() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const navigate = useNavigate()
   const f = useFinanceData()
   const d = useDebtsData()
   const { whoLabel } = useFamily()
+  const own = f.accounts.filter((a) => a.type !== 'credit').reduce((s, a) => s + (a.currency === 'UAH' ? a.balance : 0), 0)
 
   /** Стандартный набор: наличные, Радабанк (зарплата) и кредитки, связанные с долгами. */
   const quickStart = async () => {
@@ -32,6 +34,9 @@ export function AccountsPage() {
 
   return (
     <Page title={t.accounts.title} back={{ to: '/finance', label: t.finance.title }}>
+      <Group footer={t.accounts.balanceHint}>
+        <Row title={t.accounts.ownTotal} detail={<span className="font-semibold text-ink">{formatMoney(own, locale, 'UAH', 2)}</span>} />
+      </Group>
       <Group>
         {f.accounts.length === 0 && <Row title={<span className="text-muted">{t.accounts.empty}</span>} />}
         {f.accounts.map((a) => (
@@ -39,7 +44,19 @@ export function AccountsPage() {
             key={a.id}
             icon={<IconTile Icon={TYPE_ICON[a.type]} color={TYPE_COLOR[a.type]} />}
             title={a.name}
-            subtitle={<span className="text-[13px]">{[a.bank !== '—' ? a.bank : '', t.accounts[a.type], whoLabel(a.owner), a.last4 ? `*${a.last4}` : ''].filter(Boolean).join(' · ')}</span>}
+            subtitle={
+              <span className="text-[13px]">
+                {[a.bank !== '—' ? a.bank : '', t.accounts[a.type], whoLabel(a.owner), a.last4 ? `*${a.last4}` : '', a.balanceDate ? formatDay(a.balanceDate, locale) : '']
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            }
+            detail={
+              <span className="text-ink">
+                {a.type === 'credit' ? `${t.accounts.available} ` : ''}
+                {formatMoney(a.balance, locale, a.currency, 2)}
+              </span>
+            }
             chevron
             onClick={() => navigate(`/finance/accounts/${a.id}`)}
           />
@@ -134,6 +151,17 @@ export function AccountPage() {
           <NumberField label={t.debt.limit} value={form.creditLimit} onChange={(v) => set('creditLimit', v)} suffix="₴" />
         </Group>
       )}
+      <Group>
+        <NumberField
+          label={form.type === 'credit' ? t.accounts.available : t.accounts.balance}
+          value={form.balance}
+          onChange={(v) => {
+            set('balance', v ?? 0)
+            set('balanceDate', new Date().toISOString().slice(0, 10))
+          }}
+          suffix="₴"
+        />
+      </Group>
       {!isNew && (
         <Group>
           <ActionRow tone="red" onClick={archive}>

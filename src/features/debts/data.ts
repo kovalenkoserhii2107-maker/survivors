@@ -104,10 +104,11 @@ export async function markPaid(item: DueItem, debt: WithId<Debt>, by: string, am
 export async function unmarkPaid(payment: WithId<Payment>): Promise<void> {
   const batch = writeBatch(getDb())
   batch.delete(docRef('payments', payment.id))
-  batch.update(docRef('debts', payment.debtId), {
-    balance: increment(payment.paidAmount ?? payment.amount),
-    closedAt: deleteField(),
-  })
+  if (!payment.noBalanceChange)
+    batch.update(docRef('debts', payment.debtId), {
+      balance: increment(payment.paidAmount ?? payment.amount),
+      closedAt: deleteField(),
+    })
   await batch.commit()
 }
 

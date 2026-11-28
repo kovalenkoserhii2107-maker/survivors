@@ -61,6 +61,8 @@ export interface Account {
   debtId?: string
   /** номер счёта/карты в Monobank API (для синхронизации) */
   monoAccountId?: string
+  /** когда обновляли остаток */
+  balanceDate?: ISODate
   order?: number
 }
 
@@ -160,7 +162,10 @@ export interface Payment {
   paidBy?: string
   paidAmount?: number
   transactionId?: string
-  source: 'manual' | 'import'
+  source: 'manual' | 'import' | 'bank_app'
+  /** отмечено без изменения остатка (банк уже учёл платёж в остатке) */
+  noBalanceChange?: boolean
+  note?: string
 }
 
 export interface DebtSnapshot {
