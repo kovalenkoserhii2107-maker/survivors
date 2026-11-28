@@ -18,7 +18,9 @@ export function PlanPage() {
 
   // сумма сверх минимума: сохраняем через полсекунды после ввода
   const [extra, setExtra] = useState<number | undefined>(plan.extraMonthly)
-  useEffect(() => setExtra(plan.extraMonthly), [plan.extraMonthly])
+  useEffect(() => {
+    setExtra(plan.extraMonthly)
+  }, [plan.extraMonthly])
   useEffect(() => {
     if ((extra ?? 0) === (plan.extraMonthly ?? 0)) return
     const id = setTimeout(() => savePlan({ extraMonthly: extra ?? 0 }), 600)

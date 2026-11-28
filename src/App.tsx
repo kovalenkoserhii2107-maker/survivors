@@ -31,7 +31,9 @@ function Splash() {
 /** При переходе на другой экран — наверх, как в iOS. */
 function ScrollToTop() {
   const { pathname } = useLocation()
-  useEffect(() => window.scrollTo(0, 0), [pathname])
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
   return null
 }
 
