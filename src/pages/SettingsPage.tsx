@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { useI18n } from '../i18n'
 import { ActionRow, Group, IconTile, NumberField, Page, Row, Segmented, SelectField } from '../components/ui'
 import { LangSwitch } from '../components/LangSwitch'
+import { useConfirm } from '../components/ActionSheet'
 import { useLiveDoc } from '../lib/hooks'
 import { docRef, householdRef } from '../lib/paths'
 import { downloadJson, exportAll, importAll } from '../lib/backup'
@@ -175,16 +176,12 @@ function BackupGroup() {
   const [message, setMessage] = useState<string | null>(null)
   const [pasteOpen, setPasteOpen] = useState(false)
   const [pasteText, setPasteText] = useState('')
-  const [pasteArmed, setPasteArmed] = useState(false)
+  const confirm = useConfirm()
 
-  // два нажатия вместо системного окна: «Загрузить» → «Да, перезаписать»
+  const askImport = () => confirm({ message: t.settings.importConfirm, confirmLabel: t.settings.loadConfirm, destructive: true })
+
   const onPaste = async () => {
-    if (!pasteText.trim()) return
-    if (!pasteArmed) {
-      setPasteArmed(true)
-      return
-    }
-    setPasteArmed(false)
+    if (!pasteText.trim() || !(await askImport())) return
     setBusy(true)
     try {
       const n = await importAll(pasteText)
@@ -212,7 +209,7 @@ function BackupGroup() {
   }
 
   const onImport = async (file: File | undefined) => {
-    if (!file || !confirm(t.settings.importConfirm)) return
+    if (!file || !(await askImport())) return
     setBusy(true)
     try {
       const n = await importAll(await file.text())
@@ -240,22 +237,14 @@ function BackupGroup() {
         <div className="ios-row px-4 pb-3">
           <textarea
             value={pasteText}
-            onChange={(e) => {
-              setPasteText(e.target.value)
-              setPasteArmed(false)
-            }}
+            onChange={(e) => setPasteText(e.target.value)}
             placeholder={t.settings.pasteHint}
             rows={6}
             aria-label={t.settings.pasteJson}
             className="w-full rounded-lg bg-bg p-2 font-mono text-[13px] outline-none"
           />
-          {pasteArmed && <p className="mt-2 text-[13px] text-orange">{t.settings.importConfirm}</p>}
-          <button
-            onClick={onPaste}
-            disabled={busy || !pasteText.trim()}
-            className={`mt-2 font-semibold disabled:opacity-40 ${pasteArmed ? 'text-red' : 'text-blue'}`}
-          >
-            {pasteArmed ? t.settings.loadConfirm : t.settings.load}
+          <button onClick={onPaste} disabled={busy || !pasteText.trim()} className="mt-2 font-semibold text-blue disabled:opacity-40">
+            {t.settings.load}
           </button>
         </div>
       )}

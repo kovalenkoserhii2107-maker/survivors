@@ -7,6 +7,7 @@ import type { Currency, Debt, DebtKind } from '../types/models'
 import { isOpen, minPayment, monthlyInterest, ymd } from '../features/debts/calc'
 import { deleteDebt, saveDebt } from '../features/debts/data'
 import { PaymentRow, useDebtsModel } from '../features/debts/model'
+import { useConfirm } from '../components/ActionSheet'
 
 const EMPTY: Debt = {
   name: '',
@@ -30,6 +31,7 @@ export function DebtPage() {
   const [form, setForm] = useState<Debt>(EMPTY)
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
+  const confirm = useConfirm()
 
   // подтягиваем сохранённые данные, пока пользователь ничего не менял
   useEffect(() => {
@@ -66,7 +68,7 @@ export function DebtPage() {
   }
 
   const remove = async () => {
-    if (!confirm(fmt(t.debt.deleteConfirm, { name: form.name }))) return
+    if (!(await confirm({ message: fmt(t.debt.deleteConfirm, { name: form.name }), confirmLabel: t.debt.delete, destructive: true }))) return
     await deleteDebt(id)
     navigate('/', { replace: true })
   }

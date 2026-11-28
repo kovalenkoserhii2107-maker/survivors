@@ -38,6 +38,9 @@ export function DebtsPage() {
   const subtitle = useDebtSubtitle()
   const warningText = useWarningText(debts, today)
   const money = (v: number) => formatMoney(v, locale)
+  // «уточнить» сворачиваем в одну строку, остальное — по отдельности
+  const alerts = warnings.filter((w) => w.code !== 'clarify')
+  const clarify = warnings.filter((w) => w.code === 'clarify')
   const debtById = useMemo(() => new Map(debts.map((d) => [d.id, d])), [debts])
 
   useMonthlySnapshot(debts, rates, snapshots, !m.loading)
@@ -175,7 +178,7 @@ export function DebtsPage() {
 
       {warnings.length > 0 && (
         <Group header={t.debts.warnings}>
-          {warnings.map((w, i) => (
+          {alerts.map((w, i) => (
             <Row
               key={i}
               icon={
@@ -188,6 +191,14 @@ export function DebtsPage() {
               onClick={() => navigate(`/debts/${w.debtId}`)}
             />
           ))}
+          {clarify.length > 0 && (
+            <Row
+              icon={<IconTile Icon={Info} color="var(--gray)" />}
+              title={t.debts.clarifyRow}
+              subtitle={<span className="text-[13px]">{clarify.map((w) => `${debtById.get(w.debtId)?.name}: ${w.fields?.join(', ')}`).join(' · ')}</span>}
+              onClick={() => navigate(`/debts/${clarify[0].debtId}`)}
+            />
+          )}
         </Group>
       )}
 

@@ -23,6 +23,7 @@ import {
   type WithId,
 } from './calc'
 import { markPaid, unmarkPaid, useDebtsData } from './data'
+import { useConfirm } from '../../components/ActionSheet'
 
 /** Данные + все производные расчёты для экранов модуля «Долги». */
 export function useDebtsModel() {
@@ -112,13 +113,14 @@ export function PaidToggle({ item, debt, today }: { item: DueItem; debt?: WithId
   const { user } = useAuth()
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)
+  const confirm = useConfirm()
   const paid = item.status === 'paid'
   const overdue = !paid && item.dueDate < today
 
   const toggle = async () => {
     if (busy || !debt) return
     if (paid) {
-      if (!item.payment || !confirm(t.debts.unmarkConfirm)) return
+      if (!item.payment || !(await confirm({ message: t.debts.unmarkConfirm, confirmLabel: t.debts.unmark, destructive: true }))) return
       setBusy(true)
       unmarkPaid(item.payment).finally(() => setBusy(false))
       return

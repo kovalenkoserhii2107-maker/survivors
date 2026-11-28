@@ -4,6 +4,7 @@ export function formatMoney(amount: number, locale: string, currency: Currency =
   return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
+    currencyDisplay: 'narrowSymbol',
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
   }).format(amount)
