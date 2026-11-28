@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Coins, Repeat } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Coins, Percent, Repeat } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { Group, IconTile, Page, Row } from '../../components/ui'
 import { formatMoney, formatMonth, formatMonthShort } from '../../lib/format'
@@ -150,9 +150,13 @@ export function AnalyticsPage() {
         {leaks.slice(0, 15).map((l) => (
           <Row
             key={l.kind + l.key}
-            icon={<IconTile Icon={l.kind === 'subscription' ? Repeat : Coins} color={l.kind === 'subscription' ? 'var(--indigo)' : 'var(--orange)'} />}
+            icon={<IconTile Icon={l.kind === 'subscription' ? Repeat : l.kind === 'fee' ? Percent : Coins} color={l.kind === 'subscription' ? 'var(--indigo)' : l.kind === 'fee' ? 'var(--red)' : 'var(--orange)'} />}
             title={l.title}
-            subtitle={<span className="text-[13px]">{l.kind === 'subscription' ? t.analytics.subscription : fmt(t.analytics.small, { n: l.count })}</span>}
+            subtitle={
+              <span className="text-[13px]">
+                {l.kind === 'subscription' ? t.analytics.subscription : l.kind === 'fee' ? t.analytics.fee : fmt(t.analytics.small, { n: l.count })}
+              </span>
+            }
             detail={<span className="text-ink">{fmt(t.analytics.perMonth, { sum: money(l.monthly) })}</span>}
           />
         ))}

@@ -91,7 +91,7 @@ export function goalPlan(goal: Goal, today: string): { left: number; monthsLeft:
 /* ───────────── Утечки ───────────── */
 
 export interface Leak {
-  kind: 'subscription' | 'small'
+  kind: 'subscription' | 'small' | 'fee'
   key: string
   title: string
   count: number
@@ -109,7 +109,8 @@ export function findLeaks(txs: Transaction[], today: string): Leak[] {
   const from = parseYmd(today)
   from.setDate(from.getDate() - 90)
   const fromStr = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`
-  const recent = txs.filter((t) => t.type === 'expense' && t.date >= fromStr && t.date <= today)
+  // переводы и снятие наличных — не утечки; проценты/комиссии — отдельный вид
+  const recent = txs.filter((t) => t.type === 'expense' && t.date >= fromStr && t.date <= today && t.categoryId !== 'transfers' && t.categoryId !== 'cash')
 
   const groups = new Map<string, Transaction[]>()
   for (const t of recent) {
@@ -125,7 +126,9 @@ export function findLeaks(txs: Transaction[], today: string): Leak[] {
     const similar = Math.max(...amounts) - Math.min(...amounts) <= Math.max(20, Math.min(...amounts) * 0.1)
     const isSub = list.some((t) => CATEGORY_BY_ID.get(t.categoryId ?? '')?.subscription) || (months.size >= 2 && similar && list.length <= months.size + 1)
     const title = list[0].merchant || list[0].description
-    if (isSub) leaks.push({ kind: 'subscription', key, title, count: list.length, total, monthly: total / Math.max(1, months.size) })
+    if (list[0].categoryId === 'fees') {
+      if (months.size >= 2 || list.length >= 3) leaks.push({ kind: 'fee', key, title, count: list.length, total, monthly: total / Math.max(1, months.size) })
+    } else if (isSub) leaks.push({ kind: 'subscription', key, title, count: list.length, total, monthly: total / Math.max(1, months.size) })
     else {
       const small = list.filter((t) => t.amountUah <= 300)
       if (small.length >= 5) {
