@@ -9,6 +9,7 @@ import { docRef } from '../../lib/paths'
 import type { Secrets } from '../../types/models'
 import { useDebtsData } from '../../features/debts/data'
 import { CATEGORIES } from '../../features/finance/categories'
+import { BANKS, BANK_BY_ID } from '../../features/finance/banks'
 import { importRows, saveAccount, useFinanceData, type ImportRow } from '../../features/finance/data'
 import { CategoryIcon, useCategoryName, useFamily } from '../../features/finance/ui'
 import { buildRows, monoAccounts, monoLabel, monoStatement, type MonoAccount } from '../../features/import/build'
@@ -51,8 +52,10 @@ export function ImportPage() {
   const [message, setMessage] = useState<string | null>(null)
   const [paste, setPaste] = useState('')
   const [shown, setShown] = useState(PAGE)
+  const [bankOverride, setBankOverride] = useState('')
 
-  const preset = source ? detectPreset(source.table, headerRow) : null
+  const detected = source ? detectPreset(source.table, headerRow, source.fileName) : null
+  const preset = bankOverride ? { id: bankOverride, name: BANK_BY_ID.get(bankOverride)?.name ?? bankOverride } : detected
   const account = f.accounts.find((a) => a.id === accountId)
 
   const loadTable = (table: Table, fileName: string, format: string) => {
@@ -63,6 +66,7 @@ export function ImportPage() {
     setMapping(detectMapping(table, h))
     setMessage(null)
     setShown(PAGE)
+    setBankOverride('')
   }
 
   const onFile = async (file?: File) => {
@@ -176,7 +180,17 @@ export function ImportPage() {
       {(source || monoParsed) && (
         <>
           <Group footer={t.imp.accountHint}>
-            {source && <Row title={t.imp.bank} detail={preset?.name ?? t.imp.universal} subtitle={`${source.fileName} · ${source.format.toUpperCase()}`} />}
+            {source && (
+              <SelectField
+                label={t.imp.bank}
+                value={bankOverride}
+                options={[
+                  { value: '', label: detected ? `${detected.name} (${t.imp.auto})` : t.imp.universal },
+                  ...BANKS.map((b) => ({ value: b.id, label: b.name })),
+                ]}
+                onChange={setBankOverride}
+              />
+            )}
             <SelectField
               label={t.imp.account}
               value={accountId}

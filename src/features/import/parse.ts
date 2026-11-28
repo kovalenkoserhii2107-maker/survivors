@@ -7,6 +7,7 @@
  */
 import Papa from 'papaparse'
 import type { Currency } from '../../types/models'
+import { BANKS } from '../finance/banks'
 
 export type Table = string[][]
 
@@ -181,21 +182,26 @@ export function detectMapping(table: Table, headerRow: number): Mapping {
 export interface BankPreset {
   id: string
   name: string
-  test: (headerText: string, fileText: string) => boolean
 }
 
-export const PRESETS: BankPreset[] = [
-  { id: 'monobank', name: 'Monobank', test: (h) => h.includes('деталі операції') && h.includes('mcc') },
-  { id: 'privat', name: 'ПриватБанк', test: (h, f) => f.includes('приват') || (h.includes('категорія') && h.includes('картка') && h.includes('опис операції')) },
-  { id: 'radabank', name: 'Радабанк', test: (_h, f) => f.includes('радабанк') || f.includes('radabank') },
-  { id: 'oschad', name: 'Ощадбанк', test: (_h, f) => f.includes('ощадбанк') || f.includes('oschadbank') },
-  { id: 'raiffeisen', name: 'Райффайзен', test: (_h, f) => f.includes('райффайзен') || f.includes('raiffeisen') },
-]
-
-export function detectPreset(table: Table, headerRow: number): BankPreset | null {
+/**
+ * Какой банк выдал выписку:
+ *  1) Monobank — по характерным колонкам («Деталі операції» + MCC);
+ *  2) код банка (МФО) внутри IBAN владельца в шапке выписки;
+ *  3) название банка в шапке выписки или в имени файла.
+ * Шапка — строки до заголовка таблицы: в самих операциях встречаются чужие банки
+ * (например, «Погашення кредиту Укргазбанк» в выписке Monobank).
+ */
+export function detectPreset(table: Table, headerRow: number, fileName = ''): BankPreset | null {
   const headerText = norm((table[headerRow] ?? []).join(' | '))
-  const fileText = norm(table.slice(0, 60).flat().join(' '))
-  return PRESETS.find((p) => p.test(headerText, fileText)) ?? null
+  if (headerText.includes('деталі операції') && headerText.includes('mcc')) return { id: 'monobank', name: 'Monobank' }
+  const top = norm(table.slice(0, headerRow > 0 ? headerRow : 8).flat().join(' ') + ' ' + fileName)
+  for (const m of top.matchAll(/ua\s?\d{2}\s?(\d{6})/g)) {
+    const bank = BANKS.find((b) => b.mfo === m[1])
+    if (bank) return { id: bank.id, name: bank.name }
+  }
+  const byName = BANKS.find((b) => b.aliases.some((a) => top.includes(norm(a))))
+  return byName ? { id: byName.id, name: byName.name } : null
 }
 
 /* ───────────── Значения ───────────── */

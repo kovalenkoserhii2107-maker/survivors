@@ -299,6 +299,7 @@ export const uk: Dict = {
     reading: 'Читаю файл…',
     bank: 'Банк',
     universal: 'Універсальний формат',
+    auto: 'визначено автоматично',
     columns: 'Колонки',
     columnsHint: 'Перевірте, що колонки визначилися правильно.',
     colDate: 'Дата',

@@ -304,16 +304,27 @@ export function TextField({
   onChange,
   placeholder,
   type = 'text',
+  suggestions,
 }: {
   label: ReactNode
   value: string | undefined
   onChange: (v: string) => void
   placeholder?: string
   type?: 'text' | 'date'
+  /** варианты для подсказки при вводе */
+  suggestions?: string[]
 }) {
+  const listId = suggestions ? `dl-${String(label).replace(/\W/g, '')}` : undefined
   return (
     <FieldRow label={label}>
-      <input type={type} value={value ?? ''} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={fieldInput} />
+      <input type={type} value={value ?? ''} placeholder={placeholder} list={listId} onChange={(e) => onChange(e.target.value)} className={fieldInput} />
+      {suggestions && (
+        <datalist id={listId}>
+          {suggestions.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+      )}
     </FieldRow>
   )
 }

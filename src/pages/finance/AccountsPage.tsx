@@ -8,6 +8,7 @@ import type { Account, Currency, Who } from '../../types/models'
 import { useDebtsData } from '../../features/debts/data'
 import { deleteAccount, saveAccount, useFinanceData } from '../../features/finance/data'
 import { useFamily } from '../../features/finance/ui'
+import { BANKS } from '../../features/finance/banks'
 
 const TYPE_ICON = { debit: Wallet, credit: CreditCard, cash: Banknote, savings: PiggyBank }
 const TYPE_COLOR = { debit: 'var(--blue)', credit: 'var(--red)', cash: 'var(--green)', savings: 'var(--indigo)' }
@@ -102,7 +103,7 @@ export function AccountPage() {
     >
       <Group>
         <TextField label={t.accounts.name} value={form.name} onChange={(v) => set('name', v)} />
-        <TextField label={t.accounts.bank} value={form.bank} onChange={(v) => set('bank', v)} />
+        <TextField label={t.accounts.bank} value={form.bank} onChange={(v) => set('bank', v)} suggestions={BANKS.map((b) => b.name)} />
         <SelectField<Account['type']>
           label={t.accounts.type}
           value={form.type}
