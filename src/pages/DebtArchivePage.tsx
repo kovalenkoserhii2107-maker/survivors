@@ -31,7 +31,7 @@ export function DebtArchivePage() {
           <Archive size={16} strokeWidth={2.5} /> {fmt(t.archive.count, { n: items.length })}
         </p>
         <p className="tabular mt-2 text-[34px] font-bold leading-none tracking-tight">{money(total)}</p>
-        {first && <p className="mt-2 text-[15px] text-muted">{fmt(t.archive.since, { date: formatDay(first, locale) })}</p>}
+        {first && <p className="mt-2 text-[15px] text-muted">{fmt(t.archive.since, { date: `${formatDay(first, locale)} ${first.slice(0, 4)}` })}</p>}
       </section>
 
       <Group footer={t.archive.hint}>
