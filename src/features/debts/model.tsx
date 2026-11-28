@@ -102,6 +102,13 @@ export function useWarningText(debts: WithId<Debt>[], today: string) {
         return fmt(t.warn.limitForInterest, { debt: name, sum })
       case 'minOnlyInterest':
         return fmt(t.warn.minOnlyInterest, { debt: name, sum })
+      case 'feeMinimum':
+        return fmt(t.warn.feeMinimum, {
+          debt: name,
+          sum,
+          interest: formatMoney(Number(w.fields?.[0] ?? 0), locale),
+          fees: formatMoney(Number(w.fields?.[1] ?? 0), locale),
+        })
       case 'clarify':
         return fmt(t.warn.clarify, { debt: name, fields: (w.fields ?? []).join(', ') })
     }

@@ -16,6 +16,7 @@ export const COLLECTIONS = [
   'debtSnapshots',
   'debtPlan',
   'debtArchive',
+  'bankTerms',
   'transactions',
   'categories',
   'budgets',

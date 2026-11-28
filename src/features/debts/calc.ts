@@ -78,6 +78,22 @@ export function installmentCost(d: Debt): { total: number; overpay: number; over
   }
 }
 
+/**
+ * Минимум по условиям Monobank: не меньше процентов по карте + месячных комиссий рассрочек,
+ * которые списываются с этой карты (если они оплачены кредитными, а не своими деньгами).
+ */
+export function feeMinimum(card: Debt & { id: string }, debts: (Debt & { id: string })[]): { total: number; interest: number; fees: number } | null {
+  if (!card.minIncludesFees) return null
+  const interest = monthlyInterest(card)
+  const fees = debts
+    .filter((d) => d.parentDebtId === card.id && isOpen(d))
+    .reduce((a, d) => {
+      const c = installmentCost(d)
+      return a + (c && d.totalPayments ? c.overpay / d.totalPayments : 0)
+    }, 0)
+  return { total: interest + fees, interest, fees }
+}
+
 /** Сколько платежей осталось по рассрочке. */
 const installmentsLeft = (d: Debt): number => {
   const p = d.fixedPayment ?? 0
@@ -333,7 +349,7 @@ export function strategyOrder(debts: WithId<Debt>[], strategy: Strategy, rates: 
 
 /* ───────────── Предупреждения ───────────── */
 
-export type WarningCode = 'overdue' | 'dueSoon' | 'overLimit' | 'limitForInterest' | 'minOnlyInterest' | 'clarify'
+export type WarningCode = 'overdue' | 'dueSoon' | 'overLimit' | 'limitForInterest' | 'minOnlyInterest' | 'feeMinimum' | 'clarify'
 
 export interface DebtWarning {
   level: 'critical' | 'warning' | 'info'
@@ -365,6 +381,8 @@ export function debtWarnings(debts: WithId<Debt>[], items: DueItem[], today: str
       const interest = monthlyInterest(d)
       if (interest > 0 && minPayment(d) <= interest * 1.02) out.push({ level: 'warning', code: 'minOnlyInterest', debtId: d.id, amount: interest })
     }
+    const fm = feeMinimum(d, debts)
+    if (fm && fm.total > minPayment(d) * 1.02) out.push({ level: 'warning', code: 'feeMinimum', debtId: d.id, amount: fm.total, fields: [String(Math.round(fm.interest)), String(Math.round(fm.fees))] })
     if (d.todo?.length) out.push({ level: 'info', code: 'clarify', debtId: d.id, fields: d.todo })
   }
   const rank = { critical: 0, warning: 1, info: 2 }

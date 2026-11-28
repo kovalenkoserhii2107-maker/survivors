@@ -4,7 +4,7 @@ import { useI18n } from '../i18n'
 import { ActionRow, Group, NumberField, Page, Row, SelectField, TextField } from '../components/ui'
 import { formatDay, formatMoney, formatMonth } from '../lib/format'
 import type { Currency, Debt, DebtKind } from '../types/models'
-import { installmentCost, isOpen, minPayment, monthlyInterest, ymd } from '../features/debts/calc'
+import { feeMinimum, installmentCost, isOpen, minPayment, monthlyInterest, ymd } from '../features/debts/calc'
 import { deleteDebt, saveDebt } from '../features/debts/data'
 import { PaymentRow, useDebtsModel } from '../features/debts/model'
 import { useConfirm } from '../components/ActionSheet'
@@ -108,6 +108,17 @@ export function DebtPage() {
           )}
           {stored.paymentType !== 'none' && <Row title={t.debt.minNow} detail={formatMoney(minPayment(stored), locale, stored.currency)} />}
           {(() => {
+            const fm = feeMinimum(stored, m.debts)
+            if (!fm) return null
+            return (
+              <Row
+                title={t.debt.feeMin}
+                subtitle={fmt(t.debt.feeMinHint, { interest: formatMoney(fm.interest, locale), fees: formatMoney(fm.fees, locale) })}
+                detail={<span className="text-orange">{formatMoney(fm.total, locale, stored.currency)}</span>}
+              />
+            )
+          })()}
+          {(() => {
             const c = installmentCost(stored)
             if (!c) return null
             return (
@@ -130,6 +141,14 @@ export function DebtPage() {
           )}
         </Group>
       )}
+
+      {!isNew && stored?.terms?.length ? (
+        <Group header={t.debt.terms}>
+          {stored.terms.map((x) => (
+            <Row key={x} title={<span className="text-[15px] leading-5">{x}</span>} />
+          ))}
+        </Group>
+      ) : null}
 
       {nextPlanned.length > 0 && (
         <Group header={t.debts.nextPayments}>

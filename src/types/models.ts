@@ -113,6 +113,12 @@ export interface Debt {
   originalAmount?: number
   /** рассрочка: всего платежей за весь срок */
   totalPayments?: number
+  /** рассрочка списывается с этой кредитки (Monobank) */
+  parentDebtId?: string
+  /** кредитка: обязательный платёж не меньше процентов + комиссий рассрочек (условия Monobank) */
+  minIncludesFees?: boolean
+  /** условия банка простыми словами */
+  terms?: string[]
   interestThisMonth?: number
   gracePeriodDays?: number
   accountId?: string
@@ -135,6 +141,14 @@ export interface DebtArchiveItem {
   /** дата, под которой рассрочка стоит в архиве банка */
   date: ISODate
   status: 'paid'
+}
+
+/** Тарифы банка (bankTerms/{bankId}) — справка из приложения банка. */
+export interface BankTerms {
+  bank: string
+  product: string
+  updatedAt: ISODate
+  sections: { title: string; items: { label: string; value: string }[] }[]
 }
 
 export interface Payment {
