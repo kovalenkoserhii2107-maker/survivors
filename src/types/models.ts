@@ -1,0 +1,250 @@
+/**
+ * Схема документов Firestore (households/family/...).
+ * Это «договор» для всех этапов: экраны и расчёты опираются на эти типы.
+ * Подробное описание — docs/ARCHITECTURE.md, раздел 4.
+ */
+import type { Timestamp } from 'firebase/firestore'
+
+export type Currency = 'UAH' | 'USD' | 'EUR'
+export type Who = 'husband' | 'wife' | 'shared'
+/** Дата в виде строки 'YYYY-MM-DD' */
+export type ISODate = string
+/** Месяц в виде строки 'YYYY-MM' */
+export type ISOMonth = string
+
+export interface Member {
+  email: string
+  name: string
+  photoURL: string | null
+  role?: 'husband' | 'wife'
+  lastSeen?: Timestamp
+}
+
+export interface Household {
+  name: string
+  members: Record<string, Member>
+}
+
+export interface AppSettings {
+  payday: { husband?: number; wife?: number }
+  cushionTarget: number
+  rates: { USD: number; EUR: number; updatedAt?: Timestamp }
+  reminderDays: 1 | 2 | 3
+  family: { adults: number; kids: number }
+  foodWeeklyBudget: number
+  dislikedFoods: string[]
+  preferences: string[]
+}
+
+export interface Secrets {
+  anthropicKey?: string
+  geminiKey?: string
+  monobankToken?: string
+}
+
+export interface Account {
+  name: string
+  bank: string
+  type: 'debit' | 'credit' | 'cash' | 'savings'
+  owner: Who
+  currency: Currency
+  balance: number
+  creditLimit?: number
+  last4?: string
+  archived?: boolean
+}
+
+export interface IncomeSource {
+  name: string
+  who: Who
+  amount: number
+  currency: Currency
+  dayOfMonth: number
+  accountId?: string
+  kind: 'salary' | 'bonus' | 'other'
+  /** нерегулярный доход (квартальная премия) — не учитывается в плане погашения */
+  irregular: boolean
+}
+
+export type DebtKind = 'credit_card' | 'installment' | 'mortgage' | 'personal' | 'loan'
+
+export interface Debt {
+  name: string
+  lender: string
+  kind: DebtKind
+  currency: Currency
+  balance: number
+  limit?: number
+  /** ставка, % в месяц */
+  ratePctMonthly: number
+  paymentType: 'minimum' | 'fixed'
+  minPaymentPct?: number
+  minPaymentAmount?: number
+  fixedPayment?: number
+  /** день месяца, до которого нужно заплатить */
+  paymentDay: number
+  lastPaymentDate?: ISODate
+  endDate?: ISODate
+  interestThisMonth?: number
+  gracePeriodDays?: number
+  accountId?: string
+  /** слова для распознавания платежа в выписке */
+  matchPatterns?: string[]
+  closedAt?: ISODate
+  notes?: string
+}
+
+export interface Payment {
+  debtId: string
+  dueDate: ISODate
+  amount: number
+  status: 'planned' | 'paid' | 'skipped'
+  paidAt?: Timestamp
+  paidBy?: string
+  paidAmount?: number
+  transactionId?: string
+  source: 'manual' | 'import'
+}
+
+export interface DebtSnapshot {
+  month: ISOMonth
+  totalUah: number
+  byDebt: Record<string, number>
+}
+
+export interface DebtPlan {
+  strategy: 'avalanche' | 'snowball'
+  extraMonthly: number
+  updatedAt?: Timestamp
+}
+
+export interface Transaction {
+  date: ISODate
+  type: 'expense' | 'income' | 'transfer' | 'debt_payment'
+  amount: number
+  currency: Currency
+  amountUah: number
+  categoryId?: string
+  accountId?: string
+  who: Who
+  description: string
+  merchant?: string
+  mcc?: number
+  debtId?: string
+  /** хэш (дата + сумма + валюта + описание) для защиты от дублей при импорте */
+  hash: string
+  source: 'manual' | `import:${string}` | 'mono_api'
+  importBatchId?: string
+  createdBy: string
+  createdAt: Timestamp
+}
+
+export interface Category {
+  name: { ru: string; uk: string }
+  icon: string
+  color: string
+  kind: 'expense' | 'income'
+  isSubscription?: boolean
+}
+
+export interface Budget {
+  month: ISOMonth
+  limits: Record<string, number>
+}
+
+export interface Goal {
+  name: string
+  kind: 'cushion' | 'prepay' | 'other'
+  target: number
+  saved: number
+  deadline?: ISODate
+  accountId?: string
+}
+
+export interface MerchantRule {
+  pattern: string
+  mcc?: number
+  categoryId: string
+  debtId?: string
+  origin: 'system' | 'user'
+  hits: number
+}
+
+export interface ImportBatch {
+  fileName: string
+  bank: string
+  importedAt: Timestamp
+  added: number
+  duplicates: number
+  by: string
+}
+
+export type Store = 'atb' | 'silpo' | 'avrora'
+
+export interface Promo {
+  store: Store
+  title: string
+  oldPrice?: number
+  price: number
+  discountPct?: number
+  unit?: string
+  pricePerKg?: number
+  category?: string
+  validFrom?: ISODate
+  validTo?: ISODate
+  source: 'parser' | 'manual' | 'ai_photo'
+}
+
+export interface PantryItem {
+  name: string
+  category: string
+  qty: number
+  unit: string
+  minQty: number
+  location: 'fridge' | 'freezer' | 'pantry' | 'spices'
+  expiresAt?: ISODate
+}
+
+export interface Ingredient {
+  name: string
+  qty: number
+  unit: string
+}
+
+export interface Recipe {
+  title: string
+  servings: number
+  ingredients: Ingredient[]
+  steps: string[]
+  kbju?: { kcal: number; protein: number; fat: number; carbs: number }
+  tags?: string[]
+}
+
+export interface Menu {
+  startDate: ISODate
+  days: { date: ISODate; meals: { type: 'breakfast' | 'lunch' | 'dinner' | 'snack'; recipeId?: string; title: string; cooked?: boolean }[] }[]
+  budget: number
+  estimatedCost: number
+  generatedBy: 'ai' | 'manual'
+}
+
+export interface ShoppingList {
+  title: string
+  menuId?: string
+  status: 'active' | 'done'
+  total: number
+  savings: number
+  createdAt: Timestamp
+}
+
+export interface ShoppingItem {
+  name: string
+  qty: number
+  unit: string
+  store?: Store
+  price?: number
+  promoId?: string
+  checked: boolean
+  checkedBy?: string
+  order: number
+}

@@ -1,0 +1,20 @@
+rules_version = '2';
+
+// SURVIVORS — правила безопасности Firestore.
+// Доступ ТОЛЬКО для двух Google-аккаунтов. Всё остальное запрещено.
+// ⚠️ Замените EMAIL_МУЖА и EMAIL_ЖЕНЫ на реальные адреса (маленькими буквами), затем «Опубликовать».
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isFamily() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ['EMAIL_МУЖА', 'EMAIL_ЖЕНЫ'];
+    }
+
+    // Все данные семьи: households/family и всё, что внутри (долги, платежи, ключи API и т.д.)
+    match /{document=**} {
+      allow read, write: if isFamily();
+    }
+  }
+}

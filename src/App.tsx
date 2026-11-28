@@ -1,0 +1,54 @@
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { WifiOff } from 'lucide-react'
+import { useAuth } from './auth/AuthProvider'
+import { LoginScreen } from './auth/LoginScreen'
+import { BottomNav } from './components/BottomNav'
+import { useI18n } from './i18n'
+import { useOnline } from './lib/hooks'
+import { DebtsPage } from './pages/DebtsPage'
+import { FinancePage, FoodPage, PromosPage } from './pages/PlaceholderPages'
+import { SettingsPage } from './pages/SettingsPage'
+
+function Splash() {
+  return (
+    <div className="grid min-h-dvh place-items-center bg-bg">
+      <img src="logo.svg" alt="" className="size-20 animate-pulse" />
+    </div>
+  )
+}
+
+function OfflineBanner() {
+  const online = useOnline()
+  const { t } = useI18n()
+  if (online) return null
+  return (
+    <div className="pt-safe fixed inset-x-0 top-0 z-30 bg-orange px-4 pb-1.5 text-center text-[13px] font-semibold text-white">
+      <WifiOff size={14} className="mr-1 inline" /> {t.common.offline}
+    </div>
+  )
+}
+
+export default function App() {
+  const { status } = useAuth()
+
+  if (status === 'loading') return <Splash />
+  if (status !== 'ready') return <LoginScreen />
+
+  return (
+    <HashRouter>
+      <OfflineBanner />
+      {/* отступ снизу = высота нижней навигации + полоска «Домой» */}
+      <main className="mx-auto max-w-xl pb-[calc(49px+env(safe-area-inset-bottom))]">
+        <Routes>
+          <Route path="/" element={<DebtsPage />} />
+          <Route path="/finance" element={<FinancePage />} />
+          <Route path="/food" element={<FoodPage />} />
+          <Route path="/promos" element={<PromosPage />} />
+          <Route path="/more" element={<SettingsPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+      <BottomNav />
+    </HashRouter>
+  )
+}

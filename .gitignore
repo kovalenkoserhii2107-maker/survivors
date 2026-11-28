@@ -1,0 +1,11 @@
+node_modules
+dist
+dev-dist
+.env
+.env.local
+.env.*.local
+.DS_Store
+*.log
+# личные данные никогда не коммитим
+seed/
+backup*.json

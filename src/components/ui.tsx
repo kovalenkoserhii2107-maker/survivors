@@ -1,0 +1,218 @@
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
+
+/* ───────────────────────── Экран с крупным заголовком (Large Title) ───────────────────────── */
+
+/**
+ * Каркас экрана как в iOS: крупный заголовок, который при прокрутке
+ * превращается в компактную полупрозрачную панель сверху.
+ */
+export function Page({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  const sentinel = useRef<HTMLDivElement>(null)
+  const [compact, setCompact] = useState(false)
+
+  useEffect(() => {
+    const el = sentinel.current
+    if (!el) return
+    const io = new IntersectionObserver(([entry]) => setCompact(!entry.isIntersecting), { threshold: 0 })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+
+  return (
+    <div className="pl-safe pr-safe">
+      {/* компактная панель — появляется, когда крупный заголовок ушёл вверх */}
+      <div
+        className={`pt-safe fixed inset-x-0 top-0 z-20 transition-[background,box-shadow] duration-200 ${
+          compact ? 'bg-bar shadow-[0_0.5px_0_var(--line)] backdrop-blur-xl backdrop-saturate-200' : ''
+        }`}
+      >
+        <div className="mx-auto flex h-11 max-w-xl items-center justify-center px-4">
+          <span className={`text-[17px] font-semibold transition-opacity duration-200 ${compact ? 'opacity-100' : 'opacity-0'}`}>
+            {title}
+          </span>
+        </div>
+      </div>
+
+      <header className="pt-safe px-4">
+        <div className="h-11" />
+        <div className="flex items-end justify-between gap-3 pb-2">
+          <h1 className="text-[34px] font-bold leading-[41px] tracking-[0.37px]">{title}</h1>
+          {action}
+        </div>
+        <div ref={sentinel} className="h-px" />
+      </header>
+
+      <div className="flex flex-col gap-[35px] px-4 pb-8 pt-2">{children}</div>
+    </div>
+  )
+}
+
+/* ───────────────────────── Сгруппированный список (как в «Настройках») ───────────────────────── */
+
+export function Group({ header, footer, children }: { header?: ReactNode; footer?: ReactNode; children: ReactNode }) {
+  return (
+    <section>
+      {header && <h2 className="mb-[7px] px-4 text-[13px] uppercase leading-[18px] tracking-[-0.08px] text-muted">{header}</h2>}
+      <div className="overflow-hidden rounded-[10px] bg-surface">{children}</div>
+      {footer && <p className="mt-[7px] px-4 text-[13px] leading-[18px] tracking-[-0.08px] text-muted">{footer}</p>}
+    </section>
+  )
+}
+
+/** Цветная плашка-иконка 29×29, как у пунктов в «Настройках» iPhone. */
+export function IconTile({ Icon, color }: { Icon: ComponentType<{ size?: number; strokeWidth?: number }>; color: string }) {
+  return (
+    <span className="grid size-[29px] shrink-0 place-items-center rounded-[7px] text-white" style={{ background: color }}>
+      <Icon size={18} strokeWidth={2.2} />
+    </span>
+  )
+}
+
+/** Строка списка: иконка, заголовок, подзаголовок, значение справа, шеврон. */
+export function Row({
+  icon,
+  title,
+  subtitle,
+  detail,
+  chevron,
+  onClick,
+  children,
+}: {
+  icon?: ReactNode
+  title?: ReactNode
+  subtitle?: ReactNode
+  detail?: ReactNode
+  chevron?: boolean
+  onClick?: () => void
+  children?: ReactNode
+}) {
+  const content = (
+    <>
+      {icon && <span className="py-[7px]">{icon}</span>}
+      <span className="ios-row-inner flex min-h-11 min-w-0 flex-1 items-center gap-2 py-[11px] pr-4">
+        {children ?? (
+          <span className="min-w-0 flex-1">
+            <span className="block leading-[22px]">{title}</span>
+            {subtitle && <span className="mt-0.5 block text-[15px] leading-5 tracking-[-0.24px] text-muted">{subtitle}</span>}
+          </span>
+        )}
+        {detail !== undefined && <span className="tabular shrink-0 text-right text-muted">{detail}</span>}
+        {chevron && <ChevronRight size={20} className="-mr-1 shrink-0 text-faint" strokeWidth={2.4} />}
+      </span>
+    </>
+  )
+  const cls = 'ios-row flex w-full items-start gap-3 pl-4 text-left'
+  return onClick ? (
+    <button type="button" onClick={onClick} className={`${cls} tap`}>
+      {content}
+    </button>
+  ) : (
+    <div className={cls}>{content}</div>
+  )
+}
+
+/** Строка-действие с цветным текстом (синий — обычное, красный — опасное). */
+export function ActionRow({
+  children,
+  onClick,
+  tone = 'blue',
+  center,
+  disabled,
+  icon,
+  type = 'button',
+}: {
+  children: ReactNode
+  onClick?: () => void
+  tone?: 'blue' | 'red'
+  center?: boolean
+  disabled?: boolean
+  icon?: ReactNode
+  type?: 'button' | 'submit'
+}) {
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+      className={`ios-row tap flex w-full items-center pl-4 disabled:opacity-40 ${tone === 'red' ? 'text-red' : 'text-blue'}`}
+    >
+      <span className={`ios-row-inner flex min-h-11 flex-1 items-center gap-2.5 py-[11px] pr-4 ${center ? 'justify-center' : ''}`}>
+        {icon}
+        {children}
+      </span>
+    </button>
+  )
+}
+
+/* ───────────────────────── Кнопки и переключатели ───────────────────────── */
+
+export function Button({
+  children,
+  onClick,
+  variant = 'filled',
+  disabled,
+  type = 'button',
+  className = '',
+}: {
+  children: ReactNode
+  onClick?: () => void
+  variant?: 'filled' | 'tinted' | 'dark'
+  disabled?: boolean
+  type?: 'button' | 'submit'
+  className?: string
+}) {
+  const styles = {
+    filled: 'bg-blue text-white',
+    tinted: 'bg-blue/15 text-blue',
+    dark: 'bg-ink text-bg',
+  }[variant]
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+      className={`flex h-[50px] items-center justify-center gap-2 rounded-xl px-5 text-[17px] font-semibold transition-opacity active:opacity-70 disabled:opacity-40 ${styles} ${className}`}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** Сегментный переключатель iOS (UISegmentedControl). */
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (value: T) => void
+}) {
+  return (
+    <div className="flex rounded-[9px] bg-[rgba(118,118,128,0.12)] p-[2px] dark:bg-[rgba(118,118,128,0.24)]" role="radiogroup">
+      {options.map((o) => {
+        const active = o.value === value
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(o.value)}
+            className={`h-7 flex-1 rounded-[7px] px-3 text-[13px] font-semibold tracking-[-0.08px] transition-all duration-200 ${
+              active ? 'bg-white text-black shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366] dark:text-white' : 'text-ink'
+            }`}
+          >
+            {o.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Строка «скоро появится» для модулей следующих этапов. */
+export function ComingSoonRow({ icon, text, stageLabel }: { icon: ReactNode; text: string; stageLabel: string }) {
+  return <Row icon={icon} title={text} subtitle={<span className="text-orange">{stageLabel}</span>} />
+}

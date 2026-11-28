@@ -1,0 +1,134 @@
+@import "tailwindcss";
+
+/*
+ * Стиль Apple (iOS Human Interface Guidelines):
+ * системный шрифт San Francisco, системные цвета iOS, «сгруппированные» списки как в Настройках.
+ * Светлая и тёмная тема переключаются автоматически по настройке iPhone.
+ */
+:root {
+  --bg: #f2f2f7; /* systemGroupedBackground */
+  --surface: #ffffff; /* secondarySystemGroupedBackground */
+  --surface-2: #e9e9eb; /* tertiarySystemFill (поля, сегменты) */
+  --ink: #000000; /* label */
+  --muted: rgba(60, 60, 67, 0.6); /* secondaryLabel */
+  --faint: rgba(60, 60, 67, 0.3); /* tertiaryLabel / шевроны */
+  --line: rgba(60, 60, 67, 0.29); /* separator */
+  --bar: rgba(249, 249, 249, 0.82); /* полупрозрачный таб-бар */
+  --blue: #007aff;
+  --green: #34c759;
+  --red: #ff3b30;
+  --orange: #ff9500;
+  --indigo: #5856d6;
+  --teal: #30b0c7;
+  --pink: #ff2d55;
+  --gray: #8e8e93;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --surface: #1c1c1e;
+    --surface-2: #2c2c2e;
+    --ink: #ffffff;
+    --muted: rgba(235, 235, 245, 0.6);
+    --faint: rgba(235, 235, 245, 0.3);
+    --line: rgba(84, 84, 88, 0.65);
+    --bar: rgba(22, 22, 23, 0.82);
+    --blue: #0a84ff;
+    --green: #30d158;
+    --red: #ff453a;
+    --orange: #ff9f0a;
+    --indigo: #5e5ce6;
+    --teal: #40c8e0;
+    --pink: #ff375f;
+    --gray: #8e8e93;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-bar: var(--bar);
+  --color-blue: var(--blue);
+  --color-green: var(--green);
+  --color-red: var(--red);
+  --color-orange: var(--orange);
+  --color-indigo: var(--indigo);
+  --color-teal: var(--teal);
+  --color-pink: var(--pink);
+  --color-gray: var(--gray);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 17px; /* iOS body */
+  letter-spacing: -0.41px;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+}
+
+body {
+  min-height: 100dvh;
+}
+
+/* Безопасные зоны iPhone: «чёлка» сверху и полоска «Домой» снизу */
+.pt-safe {
+  padding-top: max(env(safe-area-inset-top), 8px);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.pl-safe {
+  padding-left: env(safe-area-inset-left);
+}
+.pr-safe {
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Тонкая линия-разделитель 0.5px, как в iOS */
+.hairline-t {
+  box-shadow: inset 0 0.5px 0 var(--line);
+}
+
+/* Числа одинаковой ширины — суммы не «прыгают» */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* iOS увеличивает страницу, если шрифт поля < 16px — не даём */
+input,
+select,
+textarea {
+  font-size: 17px;
+}
+
+/* Нажатие строки списка — серая подсветка, как в iOS */
+.tap:active {
+  background: var(--surface-2);
+}
+
+/* Разделитель между строками списка — с отступом слева до текста, как в iOS */
+.ios-row + .ios-row .ios-row-inner {
+  box-shadow: inset 0 0.5px 0 var(--line);
+}
