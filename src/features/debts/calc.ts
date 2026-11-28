@@ -68,7 +68,7 @@ export function installmentCost(d: Debt): { total: number; overpay: number; over
   if (!d.originalAmount || !d.fixedPayment || !d.totalPayments) return null
   const total = d.fixedPayment * d.totalPayments
   const overpay = Math.max(0, total - d.originalAmount)
-  const left = Math.min(d.totalPayments, Math.ceil(d.balance / d.fixedPayment - 1e-6))
+  const left = Math.min(d.totalPayments, installmentsLeft(d))
   return {
     total,
     overpay,
@@ -81,7 +81,10 @@ export function installmentCost(d: Debt): { total: number; overpay: number; over
 /** Сколько платежей осталось по рассрочке. */
 const installmentsLeft = (d: Debt): number => {
   const p = d.fixedPayment ?? 0
-  return p > 0 ? Math.ceil(d.balance / p - 1e-6) : 0
+  if (p <= 0) return 0
+  // банк округляет последний платёж (7 163,37 вместо 7 163,33) — копейки не делают лишний платёж
+  const whole = Math.round(d.balance / p)
+  return Math.abs(d.balance - whole * p) < 1 ? whole : Math.ceil(d.balance / p)
 }
 
 /** Плановые даты и суммы платежей по долгу в диапазоне [from, to]. */
