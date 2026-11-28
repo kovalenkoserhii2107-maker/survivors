@@ -93,6 +93,7 @@ export async function addTransaction(input: NewTransaction, ctx: Ctx): Promise<s
     amountUah: toUah(input.amount, input.currency, ctx.rates),
     hash,
     source: 'manual',
+    outgoing: input.type !== 'income',
     debtEffect: effect || undefined,
     createdBy: ctx.by,
     createdAt: serverTimestamp() as unknown as Timestamp,
@@ -153,6 +154,8 @@ export interface ImportRow {
   debtMatch?: DueItem
   /** платёж уже учтён с другой стороны перевода — долг не менять */
   noEffect?: boolean
+  /** это вторая сторона перевода между своими картами — не считать в итогах */
+  counterpart?: boolean
   /** списание (для переводов: с кредитки долг растёт) */
   outgoing?: boolean
   monoId?: string
@@ -183,6 +186,8 @@ export async function importRows(rows: ImportRow[], meta: { fileName: string; ba
       source: (r.monoId ? 'mono_api' : `import:${meta.bank}`) as Transaction['source'],
       importBatchId: batchId,
       monoId: r.monoId,
+      outgoing: r.outgoing ?? false,
+      counterpart: r.counterpart,
       createdBy: ctx.by,
       createdAt: serverTimestamp() as unknown as Timestamp,
     }

@@ -168,6 +168,10 @@ export interface Transaction {
   debtEffect?: number
   /** id платежа в календаре, который отметила эта операция */
   paymentId?: string
+  /** списание (true) или поступление (false) */
+  outgoing?: boolean
+  /** вторая сторона перевода между своими картами (уже учтён с другой карты) — в итоги не входит */
+  counterpart?: boolean
   note?: string
   createdBy: string
   createdAt: Timestamp

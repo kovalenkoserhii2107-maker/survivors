@@ -45,7 +45,7 @@ export function monthSummary(txs: Transaction[], month: string): MonthSummary {
       out.expense += t.amountUah
       const c = t.categoryId ?? 'other'
       out.byCategory[c] = (out.byCategory[c] ?? 0) + t.amountUah
-    } else if (t.type === 'debt_payment') out.debtPayments += t.amountUah
+    } else if (t.type === 'debt_payment' && !t.counterpart) out.debtPayments += t.amountUah
   }
   return out
 }

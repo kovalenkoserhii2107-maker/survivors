@@ -10,3 +10,4 @@ dev-dist
 seed/
 backup*.json
 .claude/
+public/_local/

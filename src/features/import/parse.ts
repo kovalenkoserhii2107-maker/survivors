@@ -269,6 +269,12 @@ export function detectMapping(table: Table, headerRow: number): Mapping {
       delete map.debit
       delete map.credit
     }
+    // сумма «у валюті рахунку/картки», а колонка «Валюта» — валюта покупки (Райффайзен): валюту не берём
+    if (map.amount != null && map.currency != null) {
+      const amountHdr = norm(header[map.amount])
+      const curHdr = norm(header[map.currency])
+      if (/валют[іи] (рахунку|картки)/.test(amountHdr) && !/рахунку|картки/.test(curHdr)) delete map.currency
+    }
     return map
   }
   // Без заголовка: угадываем по содержимому
@@ -437,7 +443,18 @@ export function toTransactions(table: Table, headerRow: number, map: Mapping): P
       if (/спис|витрат|debit/.test(dir)) amount = -Math.abs(amount)
       else if (/зарах|надход|credit/.test(dir)) amount = Math.abs(amount)
     }
-    const currency = headerCurrency ?? (map.currency != null ? currencyFrom(row[map.currency]) : undefined) ?? currencyFrom(row[map.amount ?? -1]) ?? 'UAH'
+    let currency = headerCurrency ?? (map.currency != null ? currencyFrom(row[map.currency]) : undefined) ?? currencyFrom(row[map.amount ?? -1]) ?? 'UAH'
+    // покупка в валюте (Ощадбанк: Apple 1.99 USD): берём сумму из колонки в гривне счёта, если она есть
+    if (currency !== 'UAH') {
+      for (const i of amountAlts) {
+        const uah = parseAmount(row[i] ?? '')
+        if (uah != null && Math.abs(uah) > Math.abs(amount)) {
+          amount = Math.sign(amount) * Math.abs(uah)
+          currency = 'UAH'
+          break
+        }
+      }
+    }
     const mccRaw = map.mcc != null ? Number(row[map.mcc]) : NaN
     const fee = map.fee != null ? Math.abs(parseAmount(row[map.fee] ?? '') ?? 0) : 0
     orphan = false

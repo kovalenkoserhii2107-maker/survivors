@@ -74,11 +74,22 @@ export async function buildRows(parsed: (ParsedTx & { monoId?: string })[], ctx:
   const otherAccounts = (ctx.accounts ?? []).filter((a) => a.id !== ctx.account?.id && cardOf(a))
 
   /** Вторая сторона того же перевода уже импортирована с другой карты — долг второй раз не трогаем. */
-  const counterpartExists = (amount: number, date: string) =>
-    ctx.existing.some((e) => e.type === 'debt_payment' && e.accountId !== ctx.account?.id && Math.abs(e.amount - amount) <= 1 && Math.abs(daysBetween(e.date, date)) <= 3)
+  // только для явных переводов между своими (имя/своя карта) и только встречных по направлению
+  const counterpartExists = (amount: number, date: string, outgoing: boolean) =>
+    ctx.existing.some(
+      (e) =>
+        e.type === 'debt_payment' &&
+        e.accountId !== ctx.account?.id &&
+        e.outgoing !== outgoing &&
+        Math.abs(e.amount - amount) <= 1 &&
+        Math.abs(daysBetween(e.date, date)) <= 3,
+    )
 
-  const findPlanned = (debtId: string | undefined, date: string) =>
-    debtId ? planned.find((it) => !used.has(it.id) && it.debtId === debtId && Math.abs(daysBetween(it.dueDate, date)) <= 10) : undefined
+  // платёж из календаря: тот же долг, ±10 дней и сумма не меньше половины планового (кешбэк в 20 ₴ — не платёж)
+  const findPlanned = (debtId: string | undefined, date: string, amount: number) =>
+    debtId
+      ? planned.find((it) => !used.has(it.id) && it.debtId === debtId && Math.abs(daysBetween(it.dueDate, date)) <= 10 && amount >= it.amount * 0.5)
+      : undefined
 
   const rows: ImportRow[] = []
   const seen = new Map<string, number>()
@@ -117,18 +128,19 @@ export async function buildRows(parsed: (ParsedTx & { monoId?: string })[], ctx:
     let type: Transaction['type'] = income ? 'income' : 'expense'
     let debtMatch: DueItem | undefined
     let noEffect = false
+    let counterpart = false
     let categoryId: string | undefined
 
-    if (isCreditAcc && income) {
-      // пополнение кредитки = платёж по её долгу
+    if (isCreditAcc && income && category !== 'cashback') {
+      // пополнение кредитки = платёж по её долгу (кешбэк остаётся доходом, но тоже уменьшает долг)
       type = 'debt_payment'
-      if (counterpartExists(abs, p.date)) noEffect = true
-      else debtMatch = findPlanned(ctx.account?.debtId, p.date)
+      if (own && counterpartExists(abs, p.date, false)) noEffect = counterpart = true
+      else debtMatch = findPlanned(ctx.account?.debtId, p.date, abs)
     } else if (!income && target?.type === 'credit') {
       // перевод со своей карты на свою кредитку
       type = 'debt_payment'
-      if (counterpartExists(abs, p.date)) noEffect = true
-      else debtMatch = findPlanned(target.debtId, p.date)
+      if (counterpartExists(abs, p.date, true)) noEffect = counterpart = true
+      else debtMatch = findPlanned(target.debtId, p.date, abs)
     } else if (/розстрочка на картку/i.test(p.description)) {
       // Monobank: деньги из новой рассрочки на карту — не доход (это новый долг)
       type = 'transfer'
@@ -153,7 +165,7 @@ export async function buildRows(parsed: (ParsedTx & { monoId?: string })[], ctx:
     }
     if (debtMatch) used.add(debtMatch.id)
 
-    await push(p, p.description, p.amount, { type, debtMatch, noEffect: noEffect || undefined, outgoing: !income || undefined, ...(categoryId ? { categoryId } : {}) })
+    await push(p, p.description, p.amount, { type, debtMatch, noEffect: noEffect || undefined, counterpart: counterpart || undefined, outgoing: !income, ...(categoryId ? { categoryId } : {}) })
 
     // комиссия банка отдельной строкой (Райффайзен/Monobank: 4% за переводы с кредитки)
     if (p.fee) await push(p, `Комісія: ${p.description}`, -p.fee, { type: 'expense', categoryId: 'fees' })
