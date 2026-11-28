@@ -84,6 +84,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async () => {
     setError(null)
     const auth = getAuthInstance()
+    // Установленное на «Домой» приложение (standalone) не умеет нормально открывать всплывающие окна —
+    // там входим через перенаправление. Это работает, потому что authDomain = наш домен github.io
+    // (служебные файлы входа лежат в репозитории <логин>.github.io, см. docs/SETUP.md).
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true
+    if (standalone) {
+      await signInWithRedirect(auth, googleProvider)
+      return
+    }
     try {
       await signInWithPopup(auth, googleProvider)
     } catch (e) {

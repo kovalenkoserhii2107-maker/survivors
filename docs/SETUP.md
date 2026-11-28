@@ -81,6 +81,21 @@
 
 Дальше каждое изменение кода публикуется само после `git push`.
 
+## Шаг 6½. Свой домен для входа (уже сделано)
+
+Safari и Chrome блокируют «сторонние» данные, поэтому стандартный вход через `ПРОЕКТ.firebaseapp.com`
+на iPhone молча не срабатывает. Решение (рекомендация Firebase, вариант 4):
+
+1. Отдельный публичный репозиторий **`ЛОГИН.github.io`** со служебными файлами входа
+   `/__/auth/handler`, `handler.js`, `experiments.js`, `iframe`, `iframe.js`
+   (скопированы с `https://ПРОЕКТ.firebaseapp.com/__/auth/…`, плюс пустой файл `.nojekyll`).
+2. Google Cloud → APIs & Services → Credentials → **Web client (auto created by Google Service)**:
+   - Authorized JavaScript origins: `https://ЛОГИН.github.io`
+   - Authorized redirect URIs: `https://ЛОГИН.github.io/__/auth/handler`
+3. В секрете `VITE_FIREBASE_CONFIG` поле `authDomain` = **`ЛОГИН.github.io`**.
+
+Если Firebase когда-нибудь обновит служебные файлы и вход сломается — скопируйте их заново (пункт 1).
+
 ## Шаг 7. Установка на iPhone (каждому)
 
 1. Откройте `https://ЛОГИН.github.io/survivors/` в **Safari** (именно Safari).
