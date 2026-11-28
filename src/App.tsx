@@ -19,6 +19,7 @@ import { SettingsPage } from './pages/SettingsPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { PlanPage } from './pages/PlanPage'
 import { DebtPage } from './pages/DebtPage'
+import { DebtArchivePage } from './pages/DebtArchivePage'
 
 function Splash() {
   return (
@@ -62,6 +63,7 @@ export default function App() {
       <main className="mx-auto max-w-xl pb-[calc(49px+env(safe-area-inset-bottom))]">
         <Routes>
           <Route path="/" element={<DebtsPage />} />
+          <Route path="/debts/archive" element={<DebtArchivePage />} />
           <Route path="/debts/:id" element={<DebtPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/plan" element={<PlanPage />} />

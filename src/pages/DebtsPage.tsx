@@ -1,6 +1,6 @@
 import { useMemo, type ComponentType } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, CalendarDays, CalendarClock, ChartLine, CircleAlert, Gift, Info, Landmark, Plus, ShieldCheck, Wallet } from 'lucide-react'
+import { Archive, AlertTriangle, CalendarDays, CalendarClock, ChartLine, CircleAlert, Gift, Info, Landmark, Plus, ShieldCheck, Wallet } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { useI18n } from '../i18n'
 import { ActionRow, Group, IconTile, Page, Row } from '../components/ui'
@@ -10,6 +10,8 @@ import type { DebtKind } from '../types/models'
 import { daysBetween, dueDateIn, installmentCost, freePerDay, isOpen, nextIncome, parseYmd, simulatePlan, strategyOrder, toUah } from '../features/debts/calc'
 import { setCashNow, useMonthlySnapshot } from '../features/debts/data'
 import { useFinanceData } from '../features/finance/data'
+import { useLiveCollection } from '../lib/hooks'
+import type { DebtArchiveItem } from '../types/models'
 import { PaymentRow, useDebtSubtitle, useDebtsModel, useWarningText } from '../features/debts/model'
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number }>
@@ -37,6 +39,7 @@ export function DebtsPage() {
   const m = useDebtsModel()
   const { debts, items, rates, today, settings, incomes, snapshots, planResult, warnings, totalUah, interestUah } = m
   const subtitle = useDebtSubtitle()
+  const archive = useLiveCollection<DebtArchiveItem>('debtArchive')
   const warningText = useWarningText(debts, today)
   const money = (v: number) => formatMoney(v, locale)
   // «уточнить» сворачиваем в одну строку, остальное — по отдельности
@@ -285,6 +288,19 @@ export function DebtsPage() {
           </Group>
         )
       })}
+
+      {archive.data.length > 0 && (
+        <Group>
+          <Row
+            icon={<IconTile Icon={Archive} color="var(--indigo)" />}
+            title={t.archive.title}
+            subtitle={<span className="text-[13px]">{fmt(t.archive.count, { n: archive.data.length })}</span>}
+            detail={<span className="text-ink">{money(archive.data.reduce((a, x) => a + x.amount, 0))}</span>}
+            chevron
+            onClick={() => navigate('/debts/archive')}
+          />
+        </Group>
+      )}
 
       {closedDebts.length > 0 && (
         <Group header={t.debt.closed}>

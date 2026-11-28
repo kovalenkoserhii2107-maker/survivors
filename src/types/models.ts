@@ -125,6 +125,18 @@ export interface Debt {
   order?: number
 }
 
+/** Погашенная рассрочка из архива банка (для истории и выводов). */
+export interface DebtArchiveItem {
+  provider: string
+  /** card_installment — «Розстрочка на картку» (деньги на карту), purchase_parts — покупка частями */
+  product: 'card_installment' | 'purchase_parts'
+  title: string
+  amount: number
+  /** дата, под которой рассрочка стоит в архиве банка */
+  date: ISODate
+  status: 'paid'
+}
+
 export interface Payment {
   debtId: string
   dueDate: ISODate
