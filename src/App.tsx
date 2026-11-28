@@ -1,4 +1,5 @@
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { useEffect } from 'react'
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { WifiOff } from 'lucide-react'
 import { useAuth } from './auth/AuthProvider'
 import { LoginScreen } from './auth/LoginScreen'
@@ -20,6 +21,13 @@ function Splash() {
   )
 }
 
+/** При переходе на другой экран — наверх, как в iOS. */
+function ScrollToTop() {
+  const { pathname } = useLocation()
+  useEffect(() => window.scrollTo(0, 0), [pathname])
+  return null
+}
+
 function OfflineBanner() {
   const online = useOnline()
   const { t } = useI18n()
@@ -39,6 +47,7 @@ export default function App() {
 
   return (
     <HashRouter>
+      <ScrollToTop />
       <OfflineBanner />
       {/* отступ снизу = высота нижней навигации + полоска «Домой» */}
       <main className="mx-auto max-w-xl pb-[calc(49px+env(safe-area-inset-bottom))]">

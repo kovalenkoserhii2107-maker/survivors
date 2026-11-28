@@ -29,7 +29,7 @@ export function PlanPage() {
   const otherPlan = useMemo(() => simulatePlan(debts, { strategy: other, extraMonthly: plan.extraMonthly ?? 0, today, rates }), [debts, other, plan.extraMonthly, today, rates])
   const minOnly = useMemo(() => simulatePlan(debts, { strategy: plan.strategy, extraMonthly: 0, minimumsOnly: true, today, rates, maxMonths: 360 }), [debts, plan.strategy, today, rates])
   const diff = otherPlan.totalInterest - r.totalInterest
-  const stuck = debts.filter((d) => minOnly.perDebt[d.id] && !minOnly.perDebt[d.id].closeMonth)
+  const stuck = debts.filter((d) => d.paymentType !== 'none' && minOnly.perDebt[d.id] && !minOnly.perDebt[d.id].closeMonth)
 
   const points = useMemo(
     () => r.timeline.map((p, i) => ({ month: p.month, totalUah: i === 0 ? m.totalUah : p.totalUah, kind: i === 0 ? ('fact' as const) : ('plan' as const) })),

@@ -29,7 +29,7 @@ export function formatMonth(month: string, locale: string): string {
 /** 'YYYY-MM' → «июл 28» (коротко для осей графика) */
 export function formatMonthShort(month: string, locale: string): string {
   const [y, m] = month.split('-').map(Number)
-  return new Intl.DateTimeFormat(locale, { month: 'short', year: '2-digit' }).format(new Date(y, m - 1, 1))
+  return new Intl.DateTimeFormat(locale, { month: 'short', year: '2-digit' }).format(new Date(y, m - 1, 1)).replace(/\s?(г|р)\.$/, '')
 }
 
 /** 'YYYY-MM-DD' → «1 дек» */
