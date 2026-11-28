@@ -60,6 +60,24 @@ export function minPayment(d: Debt, balance = d.balance): number {
 export const plannedPayment = (d: Debt, balance = d.balance): number =>
   d.plannedPayment ? Math.min(d.plannedPayment, Math.max(balance, 0)) : minPayment(d, balance)
 
+/**
+ * Цена рассрочки: всего заплатим, переплата, комиссия в месяц от взятой суммы
+ * и сколько переплаты ещё впереди (в оставшихся платежах).
+ */
+export function installmentCost(d: Debt): { total: number; overpay: number; overpayPct: number; monthlyFeePct: number; overpayLeft: number } | null {
+  if (!d.originalAmount || !d.fixedPayment || !d.totalPayments) return null
+  const total = d.fixedPayment * d.totalPayments
+  const overpay = Math.max(0, total - d.originalAmount)
+  const left = Math.min(d.totalPayments, Math.ceil(d.balance / d.fixedPayment - 1e-6))
+  return {
+    total,
+    overpay,
+    overpayPct: (overpay / d.originalAmount) * 100,
+    monthlyFeePct: (overpay / d.originalAmount / d.totalPayments) * 100,
+    overpayLeft: (overpay / d.totalPayments) * left,
+  }
+}
+
 /** Сколько платежей осталось по рассрочке. */
 const installmentsLeft = (d: Debt): number => {
   const p = d.fixedPayment ?? 0

@@ -109,6 +109,10 @@ export interface Debt {
   endDate?: ISODate
   /** к какой дате хотим вернуть (личный долг) */
   targetDate?: ISODate
+  /** рассрочка: сколько изначально взяли */
+  originalAmount?: number
+  /** рассрочка: всего платежей за весь срок */
+  totalPayments?: number
   interestThisMonth?: number
   gracePeriodDays?: number
   accountId?: string

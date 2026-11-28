@@ -7,7 +7,7 @@ import { ActionRow, Group, IconTile, Page, Row } from '../components/ui'
 import { DebtChart, type ChartPoint } from '../components/DebtChart'
 import { formatDay, formatMoney, formatMonth } from '../lib/format'
 import type { DebtKind } from '../types/models'
-import { daysBetween, dueDateIn, freePerDay, isOpen, nextIncome, parseYmd, simulatePlan, strategyOrder, toUah } from '../features/debts/calc'
+import { daysBetween, dueDateIn, installmentCost, freePerDay, isOpen, nextIncome, parseYmd, simulatePlan, strategyOrder, toUah } from '../features/debts/calc'
 import { setCashNow, useMonthlySnapshot } from '../features/debts/data'
 import { useFinanceData } from '../features/finance/data'
 import { PaymentRow, useDebtSubtitle, useDebtsModel, useWarningText } from '../features/debts/model'
@@ -250,9 +250,12 @@ export function DebtsPage() {
         const list = openDebts.filter((d) => d.kind === kind)
         if (!list.length) return null
         const sum = list.reduce((a, d) => a + toUah(d.balance, d.currency, rates), 0)
+        const costs = kind === 'installment' ? list.map(installmentCost).filter((c) => c != null) : []
+        const overpayLeft = costs.reduce((a, c) => a + c!.overpayLeft, 0)
         return (
           <Group
             key={kind}
+            footer={overpayLeft >= 1 ? fmt(t.debts.installmentsOverpay, { sum: money(overpayLeft) }) : undefined}
             header={
               <span className="flex justify-between">
                 <span>{t.kinds[kind]}</span>

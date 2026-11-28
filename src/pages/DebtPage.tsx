@@ -4,7 +4,7 @@ import { useI18n } from '../i18n'
 import { ActionRow, Group, NumberField, Page, Row, SelectField, TextField } from '../components/ui'
 import { formatDay, formatMoney, formatMonth } from '../lib/format'
 import type { Currency, Debt, DebtKind } from '../types/models'
-import { isOpen, minPayment, monthlyInterest, ymd } from '../features/debts/calc'
+import { installmentCost, isOpen, minPayment, monthlyInterest, ymd } from '../features/debts/calc'
 import { deleteDebt, saveDebt } from '../features/debts/data'
 import { PaymentRow, useDebtsModel } from '../features/debts/model'
 import { useConfirm } from '../components/ActionSheet'
@@ -107,6 +107,21 @@ export function DebtPage() {
             <Row title={t.debt.interestMonth} detail={<span className="text-red">{formatMoney(monthlyInterest(stored), locale, stored.currency)}</span>} />
           )}
           {stored.paymentType !== 'none' && <Row title={t.debt.minNow} detail={formatMoney(minPayment(stored), locale, stored.currency)} />}
+          {(() => {
+            const c = installmentCost(stored)
+            if (!c) return null
+            return (
+              <>
+                <Row title={t.debt.originalAmount} detail={formatMoney(stored.originalAmount!, locale, stored.currency)} />
+                <Row
+                  title={t.debt.overpay}
+                  subtitle={fmt(t.debt.feePerMonth, { pct: c.monthlyFeePct.toFixed(1).replace('.', ',') })}
+                  detail={<span className="text-red">{`${formatMoney(c.overpay, locale, stored.currency)} · ${Math.round(c.overpayPct)}%`}</span>}
+                />
+                {c.overpayLeft >= 1 && <Row title={t.debt.overpayLeft} detail={formatMoney(c.overpayLeft, locale, stored.currency)} />}
+              </>
+            )
+          })()}
           {planInfo && isOpen(stored) && (
             <Row
               title={t.debt.closesPlan}
@@ -161,6 +176,12 @@ export function DebtPage() {
           </>
         )}
         {form.paymentType === 'fixed' && <NumberField label={t.debt.fixed} value={form.fixedPayment} onChange={(v) => set('fixedPayment', v)} suffix={cur} />}
+        {form.kind === 'installment' && (
+          <>
+            <NumberField label={t.debt.originalAmount} value={form.originalAmount} onChange={(v) => set('originalAmount', v)} suffix={cur} />
+            <NumberField label={t.debt.totalPayments} value={form.totalPayments} onChange={(v) => set('totalPayments', v)} />
+          </>
+        )}
         {form.paymentType !== 'none' && (
           <>
             <NumberField label={t.debt.planned} value={form.plannedPayment} onChange={(v) => set('plannedPayment', v)} placeholder="—" suffix={cur} />
