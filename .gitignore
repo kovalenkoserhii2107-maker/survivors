@@ -9,3 +9,4 @@ dev-dist
 # личные данные никогда не коммитим
 seed/
 backup*.json
+.claude/

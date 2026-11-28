@@ -176,6 +176,7 @@ export function DebtPage() {
       <Group>
         <TextField label={t.debt.notes} value={form.notes} onChange={(v) => set('notes', v)} />
         <TextField label={t.debt.todo} value={form.todo?.join(', ')} onChange={(v) => set('todo', v ? v.split(',') : undefined)} />
+        <TextField label={t.debt.patterns} value={form.matchPatterns?.join(', ')} onChange={(v) => set('matchPatterns', v ? v.split(',').map((s) => s.trim()) : undefined)} />
       </Group>
 
       {!isNew && (

@@ -36,7 +36,7 @@ export default defineConfig({
       },
       workbox: {
         // Кешируем весь интерфейс — приложение открывается без интернета
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,webmanifest}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {

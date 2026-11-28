@@ -9,6 +9,7 @@ import { formatDay, formatMoney, formatMonth } from '../lib/format'
 import type { DebtKind } from '../types/models'
 import { daysBetween, dueDateIn, freePerDay, isOpen, nextIncome, parseYmd, simulatePlan, strategyOrder, toUah } from '../features/debts/calc'
 import { setCashNow, useMonthlySnapshot } from '../features/debts/data'
+import { useFinanceData } from '../features/finance/data'
 import { PaymentRow, useDebtSubtitle, useDebtsModel, useWarningText } from '../features/debts/model'
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number }>
@@ -44,6 +45,12 @@ export function DebtsPage() {
   const debtById = useMemo(() => new Map(debts.map((d) => [d.id, d])), [debts])
 
   useMonthlySnapshot(debts, rates, snapshots, !m.loading)
+
+  // траты с кредиток в этом месяце (из операций модуля «Финансы»)
+  const fin = useFinanceData()
+  const creditAcc = new Set(fin.accounts.filter((a) => a.type === 'credit').map((a) => a.id))
+  const creditTx = fin.txs.filter((x) => x.type === 'expense' && x.date.startsWith(today.slice(0, 7)) && x.accountId && creditAcc.has(x.accountId))
+  const creditSum = creditTx.reduce((a, x) => a + x.amountUah, 0)
 
   /* ── Этот месяц ── */
   const month = today.slice(0, 7)
@@ -176,8 +183,15 @@ export function DebtsPage() {
         </div>
       </div>
 
-      {warnings.length > 0 && (
+      {(warnings.length > 0 || creditTx.length > 0) && (
         <Group header={t.debts.warnings}>
+          {creditTx.length > 0 && (
+            <Row
+              icon={<IconTile Icon={CircleAlert} color="var(--red)" />}
+              title={<span className="text-[15px] leading-5">{fmt(t.finance.creditSpend, { count: creditTx.length, sum: money(creditSum) })}</span>}
+              onClick={() => navigate('/finance')}
+            />
+          )}
           {alerts.map((w, i) => (
             <Row
               key={i}

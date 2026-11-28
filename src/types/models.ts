@@ -57,6 +57,11 @@ export interface Account {
   creditLimit?: number
   last4?: string
   archived?: boolean
+  /** кредитная карта связана с долгом: траты увеличивают долг */
+  debtId?: string
+  /** номер счёта/карты в Monobank API (для синхронизации) */
+  monoAccountId?: string
+  order?: number
 }
 
 export interface IncomeSource {
@@ -157,6 +162,13 @@ export interface Transaction {
   hash: string
   source: 'manual' | `import:${string}` | 'mono_api'
   importBatchId?: string
+  /** id операции в Monobank API */
+  monoId?: string
+  /** на сколько эта операция изменила остаток связанного долга (для отмены при удалении) */
+  debtEffect?: number
+  /** id платежа в календаре, который отметила эта операция */
+  paymentId?: string
+  note?: string
   createdBy: string
   createdAt: Timestamp
 }
@@ -179,8 +191,10 @@ export interface Goal {
   kind: 'cushion' | 'prepay' | 'other'
   target: number
   saved: number
+  currency?: Currency
   deadline?: ISODate
   accountId?: string
+  order?: number
 }
 
 export interface MerchantRule {

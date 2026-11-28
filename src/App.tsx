@@ -7,7 +7,14 @@ import { BottomNav } from './components/BottomNav'
 import { useI18n } from './i18n'
 import { useOnline } from './lib/hooks'
 import { DebtsPage } from './pages/DebtsPage'
-import { FinancePage, FoodPage, PromosPage } from './pages/PlaceholderPages'
+import { FoodPage, PromosPage } from './pages/PlaceholderPages'
+import { FinancePage } from './pages/FinancePage'
+import { TxPage } from './pages/finance/TxPage'
+import { AccountPage, AccountsPage } from './pages/finance/AccountsPage'
+import { BudgetsPage } from './pages/finance/BudgetsPage'
+import { GoalPage } from './pages/finance/GoalPage'
+import { AnalyticsPage } from './pages/finance/AnalyticsPage'
+import { ImportPage } from './pages/finance/ImportPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { PlanPage } from './pages/PlanPage'
@@ -57,6 +64,13 @@ export default function App() {
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/plan" element={<PlanPage />} />
           <Route path="/finance" element={<FinancePage />} />
+          <Route path="/finance/tx/:id" element={<TxPage />} />
+          <Route path="/finance/accounts" element={<AccountsPage />} />
+          <Route path="/finance/accounts/:id" element={<AccountPage />} />
+          <Route path="/finance/budgets" element={<BudgetsPage />} />
+          <Route path="/finance/goals/:id" element={<GoalPage />} />
+          <Route path="/finance/analytics" element={<AnalyticsPage />} />
+          <Route path="/finance/import" element={<ImportPage />} />
           <Route path="/food" element={<FoodPage />} />
           <Route path="/promos" element={<PromosPage />} />
           <Route path="/more" element={<SettingsPage />} />

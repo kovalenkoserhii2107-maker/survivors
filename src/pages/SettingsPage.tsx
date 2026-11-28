@@ -12,6 +12,7 @@ import { downloadJson, exportAll, importAll } from '../lib/backup'
 import { formatDateTime, formatDay, formatMoney } from '../lib/format'
 import { useLiveCollection } from '../lib/hooks'
 import { saveIncome, saveSettings } from '../features/debts/data'
+import { setMemberRole } from '../features/finance/ui'
 import type { AppSettings, Currency, Household, IncomeSource, Member, Secrets } from '../types/models'
 
 export function SettingsPage() {
@@ -65,10 +66,13 @@ function FamilyGroup() {
   const { user } = useAuth()
   const { t } = useI18n()
   const household = useLiveDoc<Household>(householdRef())
-  const members = Object.values(household.data?.members ?? {})
+  const members = Object.entries(household.data?.members ?? {}).map(([uid, m]) => ({ uid, ...m }))
+  // нажатие по участнику: муж → жена → не указано
+  const cycleRole = (uid: string, role?: string) =>
+    setMemberRole(uid, role === 'husband' ? 'wife' : role === 'wife' ? null : 'husband').catch((e) => alert(e.message))
 
   return (
-    <Group header={t.settings.family}>
+    <Group header={t.settings.family} footer={t.settings.roleHint}>
       {members.length === 0 && <Row title={<span className="text-muted">{t.common.loading}</span>} />}
       {members.map((m) => (
         <Row
@@ -80,7 +84,13 @@ function FamilyGroup() {
               {m.email === user?.email && <span className="ml-1.5 text-[15px] font-normal text-muted">({t.settings.you})</span>}
             </span>
           }
-          subtitle={m.email}
+          subtitle={
+            <span>
+              {m.role ? <span className="font-semibold text-blue">{m.role === 'husband' ? t.accounts.husband : t.accounts.wife} · </span> : null}
+              {m.email}
+            </span>
+          }
+          onClick={() => cycleRole(m.uid, m.role)}
         />
       ))}
     </Group>

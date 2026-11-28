@@ -1,17 +1,6 @@
-import { PiggyBank, ShoppingBasket, Tag } from 'lucide-react'
+import { ShoppingBasket, Tag } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { ComingSoonRow, Group, IconTile, Page } from '../components/ui'
-
-export function FinancePage() {
-  const { t, fmt } = useI18n()
-  return (
-    <Page title={t.finance.title}>
-      <Group>
-        <ComingSoonRow icon={<IconTile Icon={PiggyBank} color="var(--indigo)" />} text={t.finance.empty} stageLabel={fmt(t.common.comingStage, { n: 3 })} />
-      </Group>
-    </Page>
-  )
-}
 
 export function FoodPage() {
   const { t, fmt } = useI18n()
