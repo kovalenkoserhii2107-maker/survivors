@@ -144,6 +144,25 @@ export const MERCHANTS: [string, string][] = [
   ['банкомат', 'cash'], ['atm', 'cash'], ['зняття готівки', 'cash'], ['видача готівки', 'cash'],
   ['кешбек', 'cashback'], ['cashback', 'cashback'], ['зарплата', 'salary'], ['заробітна плата', 'salary'], ['salary', 'salary'],
   ['премія', 'bonus'], ['комісія', 'fees'], ['податок', 'fees'],
+  // магазины, такси и сервисы, найденные в реальных выписках
+  ['santim', 'groceries'], ['mahazyn', 'groceries'], ['magazyn', 'groceries'], ['магазин', 'groceries'], ['tavriya', 'groceries'],
+  ['tavria', 'groceries'], ['таврія', 'groceries'], ['silskiyhlib', 'groceries'], ['bile sukhe', 'groceries'], ['beer house', 'groceries'],
+  ['hop-hey', 'groceries'], ['priana khata', 'groceries'], ['shop atb', 'groceries'],
+  ['coffee', 'cafe'], ['кава', 'cafe'], ['cafe', 'cafe'], ['domino', 'cafe'], ['papashon', 'cafe'], ['planeta kino', 'entertainment'],
+  ['ipay.ua*bond', 'transport'], ['ipay.ua_bond', 'transport'], ['bond', 'transport'],
+  ['carwash', 'fuel'], ['icw', 'fuel'], ['exist.ua', 'fuel'], ['azs', 'fuel'],
+  ['tenet', 'utilities'], ['easypay*host', 'utilities'], ['easypay host', 'utilities'], ['квартплата', 'utilities'], ['електроенергія', 'utilities'],
+  ['вода', 'utilities'], ['опалення', 'utilities'], ['домофон', 'utilities'], ['ліфт', 'utilities'], ['вивіз сміття', 'utilities'],
+  ['midjourney', 'subscriptions'], ['apple', 'subscriptions'], ['fly.io', 'subscriptions'], ['github', 'subscriptions'],
+  ['booking.com', 'entertainment'], ['atrakcioni', 'entertainment'], ['adrenaline', 'entertainment'], ['babyjoy', 'kids'],
+  ['нарахування відсотків', 'fees'], ['списання відсотків', 'fees'], ['погашення заборгованості за рко', 'fees'], ['погашення заборгованості по рко', 'fees'],
+  ['комісійні доходи', 'fees'], ['обслуговування пакету', 'fees'],
+  ['виплата премії', 'bonus'], ['виплата згідно наказу', 'salary'], ['внесення готівки', 'income_other'],
+  // категории банков в начале описания (Райффайзен: «Продукти та супермаркети: ATB») — проверяются последними
+  ['продукти та супермаркети', 'groceries'], ['кафе та ресторани', 'cafe'], ['азс', 'fuel'], ['автосервіси', 'fuel'],
+  ['аптеки', 'health'], ['таксі', 'transport'], ['одяг та взуття', 'clothes'], ['комунальні послуги', 'utilities'],
+  ['поповнення мобільного', 'utilities'], ['ігри та застосунки', 'entertainment'], ['товари для дітей', 'kids'],
+  ['маркетплейси', 'household'], ['побутова техніка', 'household'], ['книги', 'entertainment'], ['грошові перекази', 'transfers'],
 ]
 
 /** Короткий ключ мерчанта для запоминания исправлений: «АТБ-Маркет №1234 Київ» → «атб-маркет». */

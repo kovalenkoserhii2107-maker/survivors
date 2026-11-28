@@ -303,6 +303,8 @@ export const ru = {
     colDate: 'Дата',
     colDescription: 'Описание',
     colAmount: 'Сумма',
+    colDirection: 'Списание/зачисление',
+    colFee: 'Комиссия',
     colDebit: 'Списание',
     colCredit: 'Зачисление',
     colCurrency: 'Валюта',

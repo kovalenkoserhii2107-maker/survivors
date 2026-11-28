@@ -16,7 +16,49 @@ export interface BuildCtx {
   payments: WithId<Payment>[]
   rates: Rates
   account?: WithId<Account>
+  /** все счета семьи — чтобы узнавать переводы на свои карты (по последним 4 цифрам) */
+  accounts?: WithId<Account>[]
+  /** имена членов семьи — переводы «MONO*IVANENKO PETRO» между своими картами не доход и не расход */
+  familyNames?: string[]
 }
+
+/* ───────────── Свои переводы ───────────── */
+
+const TR: Record<string, string> = {
+  а: 'a', б: 'b', в: 'v', г: 'h', ґ: 'g', д: 'd', е: 'e', є: 'ie', ж: 'zh', з: 'z', и: 'y', і: 'i', ї: 'i', й: 'i', к: 'k', л: 'l', м: 'm',
+  н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch', ь: '', ю: 'iu', я: 'ia',
+  ё: 'e', ы: 'y', э: 'e', ъ: '',
+}
+const translit = (s: string) => [...s.toLowerCase()].map((c) => TR[c] ?? c).join('')
+
+/** «Петро Іваненко» → проверка «IVANENKO PETRO», «PETRO IVANENKO», «Петро І.» и т.п. */
+export function familyMatcher(names: string[]): (text: string) => boolean {
+  const pairs = names
+    .map((n) => n.trim().split(/\s+/))
+    .filter((p) => p.length >= 2)
+    .map(([first, ...rest]) => {
+      const last = rest[rest.length - 1].toLowerCase()
+      const f = first.toLowerCase()
+      return {
+        lasts: [last, translit(last)],
+        firsts: [f.slice(0, 3), translit(f).slice(0, 3), translit(f).replace('h', 'g').slice(0, 3)],
+        // Monobank пишет получателя как «Олена І.»
+        short: [`${f} ${last[0]}.`, `${translit(f)} ${translit(last)[0]}.`],
+      }
+    })
+  return (text: string) => {
+    const t = text.toLowerCase()
+    return pairs.some(
+      (p) => (p.lasts.some((l) => t.includes(l)) && p.firsts.some((f) => new RegExp(`(^|[^\\p{L}])${f}`, 'u').test(t))) || p.short.some((s) => t.includes(s)),
+    )
+  }
+}
+
+/** Последние 4 цифры карты счёта: из поля last4 или из названия («Кредитка *1234»). */
+const cardOf = (a: Account) => a.last4 || /\*(\d{4})\b/.exec(a.name)?.[1]
+
+/** Упоминается ли в описании карта (…1234, *1234, 4483 82** **** 1234). */
+const mentionsCard = (text: string, last4: string) => new RegExp(`(\\*|\\d)${last4}\\b|\\*{2,}\\s?${last4}\\b`).test(text)
 
 export async function buildRows(parsed: (ParsedTx & { monoId?: string })[], ctx: BuildCtx): Promise<ImportRow[]> {
   if (!parsed.length) return []
@@ -28,54 +70,93 @@ export async function buildRows(parsed: (ParsedTx & { monoId?: string })[], ctx:
   const planned = dueItems(ctx.debts, ctx.payments, from, to, ctx.rates).filter((i) => i.status === 'planned')
   const used = new Set<string>()
   const isCreditAcc = ctx.account?.type === 'credit'
+  const isFamily = familyMatcher(ctx.familyNames ?? [])
+  const otherAccounts = (ctx.accounts ?? []).filter((a) => a.id !== ctx.account?.id && cardOf(a))
+
+  /** Вторая сторона того же перевода уже импортирована с другой карты — долг второй раз не трогаем. */
+  const counterpartExists = (amount: number, date: string) =>
+    ctx.existing.some((e) => e.type === 'debt_payment' && e.accountId !== ctx.account?.id && Math.abs(e.amount - amount) <= 1 && Math.abs(daysBetween(e.date, date)) <= 3)
+
+  const findPlanned = (debtId: string | undefined, date: string) =>
+    debtId ? planned.find((it) => !used.has(it.id) && it.debtId === debtId && Math.abs(daysBetween(it.dueDate, date)) <= 10) : undefined
 
   const rows: ImportRow[] = []
-  // одинаковые операции внутри одного файла (две покупки кофе на одну сумму) — различаем порядковым номером
   const seen = new Map<string, number>()
-  for (const p of parsed) {
-    const abs = Math.abs(p.amount)
-    const baseKey = `${p.date}|${p.amount}|${p.description}`
+  const push = async (p: ParsedTx & { monoId?: string }, desc: string, signed: number, extra: Partial<ImportRow> & { type: Transaction['type'] }) => {
+    // одинаковые операции внутри одного файла (две покупки кофе на одну сумму) — различаем порядковым номером
+    const baseKey = `${p.date}|${signed}|${desc}`
     const n = seen.get(baseKey) ?? 0
     seen.set(baseKey, n + 1)
-    const hash = await txHash(p.date, p.amount, p.currency, n ? `${p.description}#${n}` : p.description)
+    const hash = await txHash(p.date, signed, p.currency, n ? `${desc}#${n}` : desc)
     const duplicate = existingIds.has(txIdFromHash(hash)) || existingHashes.has(hash)
-    const income = p.amount > 0
-
-    let type: Transaction['type'] = income ? 'income' : 'expense'
-    let debtMatch: DueItem | undefined
-    if (isCreditAcc && income) {
-      // пополнение кредитки = платёж по её долгу
-      type = 'debt_payment'
-      debtMatch = planned.find((it) => !used.has(it.id) && it.debtId === ctx.account?.debtId && Math.abs(daysBetween(it.dueDate, p.date)) <= 10)
-    } else if (!income) {
-      const m = matchDebtPayment({ date: p.date, amount: abs, description: p.description, type }, planned.filter((it) => !used.has(it.id)), ctx.debts)
-      if (m) {
-        debtMatch = m
-        type = 'debt_payment'
-      } else if (DEBT_WORDS.test(p.description) || ctx.debts.some((d) => [d.fixedPayment, d.plannedPayment].some((x) => x && Math.abs(x - abs) <= 1))) {
-        // похоже на платёж по долгу, но в календаре его нет (раньше начала учёта или уже отмечен) —
-        // не считаем расходом и не меняем остаток
-        type = 'debt_payment'
-      }
-    }
-    if (debtMatch) used.add(debtMatch.id)
-
-    const manualDuplicate = !duplicate && looksLikeManualDuplicate({ date: p.date, amount: abs }, ctx.existing)
+    const abs = Math.abs(signed)
+    const manualDuplicate = !duplicate && extra.type !== 'debt_payment' && looksLikeManualDuplicate({ date: p.date, amount: abs }, ctx.existing)
     rows.push({
       include: !duplicate && !manualDuplicate,
       date: p.date,
       amount: abs,
       currency: p.currency as Currency,
-      type,
-      description: p.description,
+      description: desc,
       mcc: p.mcc,
-      categoryId: categorize(p.description, p.mcc, income, ctx.rules),
+      categoryId: categorize(desc, p.mcc, signed > 0, ctx.rules),
       hash,
       duplicate,
       manualDuplicate,
-      debtMatch,
       monoId: p.monoId,
+      ...extra,
     })
+  }
+
+  for (const p of parsed) {
+    const abs = Math.abs(p.amount)
+    const income = p.amount > 0
+    const category = categorize(p.description, p.mcc, income, ctx.rules)
+    const target = otherAccounts.find((a) => mentionsCard(p.description, cardOf(a)!))
+    const own = isFamily(p.description) || Boolean(target) || /між власними рахунками|власний рахунок|з білої картки|на свою картку|на вашу картку|міграції рахунку/i.test(p.description)
+
+    let type: Transaction['type'] = income ? 'income' : 'expense'
+    let debtMatch: DueItem | undefined
+    let noEffect = false
+    let categoryId: string | undefined
+
+    if (isCreditAcc && income) {
+      // пополнение кредитки = платёж по её долгу
+      type = 'debt_payment'
+      if (counterpartExists(abs, p.date)) noEffect = true
+      else debtMatch = findPlanned(ctx.account?.debtId, p.date)
+    } else if (!income && target?.type === 'credit') {
+      // перевод со своей карты на свою кредитку
+      type = 'debt_payment'
+      if (counterpartExists(abs, p.date)) noEffect = true
+      else debtMatch = findPlanned(target.debtId, p.date)
+    } else if (/розстрочка на картку/i.test(p.description)) {
+      // Monobank: деньги из новой рассрочки на карту — не доход (это новый долг)
+      type = 'transfer'
+      categoryId = 'transfers'
+    } else if (own) {
+      // переводы между своими картами и внутри семьи — не доход и не расход
+      // (с кредитки долг при этом растёт — это учитывается при записи)
+      type = 'transfer'
+      categoryId = income ? 'income_transfer' : 'transfers'
+    } else if (!income) {
+      const m = matchDebtPayment({ date: p.date, amount: abs, description: p.description, type }, planned.filter((it) => !used.has(it.id)), ctx.debts)
+      if (m) {
+        debtMatch = m
+        type = 'debt_payment'
+      } else if (
+        category !== 'fees' &&
+        (DEBT_WORDS.test(p.description) || ctx.debts.some((d) => [d.fixedPayment, d.plannedPayment].some((x) => x && Math.abs(x - abs) <= 1)))
+      ) {
+        // похоже на платёж по долгу, но в календаре его нет (раньше начала учёта или уже отмечен) — не расход
+        type = 'debt_payment'
+      }
+    }
+    if (debtMatch) used.add(debtMatch.id)
+
+    await push(p, p.description, p.amount, { type, debtMatch, noEffect: noEffect || undefined, outgoing: !income || undefined, ...(categoryId ? { categoryId } : {}) })
+
+    // комиссия банка отдельной строкой (Райффайзен/Monobank: 4% за переводы с кредитки)
+    if (p.fee) await push(p, `Комісія: ${p.description}`, -p.fee, { type: 'expense', categoryId: 'fees' })
   }
   return rows.sort((a, b) => b.date.localeCompare(a.date))
 }

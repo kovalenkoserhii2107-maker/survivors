@@ -70,12 +70,14 @@ interface Ctx {
 }
 
 /** Влияние операции на долг: трата с кредитки увеличивает долг, пополнение кредитки — уменьшает. */
-function debtEffectFor(t: { type: Transaction['type']; amount: number; date: string; accountId?: string }, ctx: Ctx): { debtId?: string; effect: number } {
+function debtEffectFor(t: { type: Transaction['type']; amount: number; date: string; accountId?: string; outgoing?: boolean }, ctx: Ctx): { debtId?: string; effect: number } {
   const acc = ctx.accounts.find((a) => a.id === t.accountId)
   const debt = acc?.debtId ? ctx.debts.find((d) => d.id === acc.debtId) : undefined
   if (!debt || (debt.trackFrom && t.date < debt.trackFrom)) return { effect: 0 }
   if (t.type === 'expense') return { debtId: debt.id, effect: t.amount }
   if (t.type === 'income' || t.type === 'debt_payment') return { debtId: debt.id, effect: -t.amount }
+  // перевод с кредитки на свою карту — долг растёт; перевод на кредитку — уменьшается
+  if (t.type === 'transfer') return { debtId: debt.id, effect: t.outgoing ? t.amount : -t.amount }
   return { effect: 0 }
 }
 
@@ -149,6 +151,10 @@ export interface ImportRow {
   duplicate: boolean
   manualDuplicate: boolean
   debtMatch?: DueItem
+  /** платёж уже учтён с другой стороны перевода — долг не менять */
+  noEffect?: boolean
+  /** списание (для переводов: с кредитки долг растёт) */
+  outgoing?: boolean
   monoId?: string
 }
 
@@ -198,7 +204,7 @@ export async function importRows(rows: ImportRow[], meta: { fileName: string; ba
       ops.push((b) => b.set(docRef('transactions', id), clean({ ...base, type: 'debt_payment', debtId: m.debtId, paymentId: m.id } as Transaction)))
       debtDelta.set(m.debtId, (debtDelta.get(m.debtId) ?? 0) - r.amount)
     } else {
-      const { debtId, effect } = debtEffectFor({ type: r.type, amount: r.amount, date: r.date, accountId: meta.accountId }, ctx)
+      const { debtId, effect } = r.noEffect ? { debtId: undefined, effect: 0 } : debtEffectFor({ type: r.type, amount: r.amount, date: r.date, accountId: meta.accountId, outgoing: r.outgoing }, ctx)
       ops.push((b) => b.set(docRef('transactions', id), clean({ ...base, type: r.type, debtEffect: effect || undefined } as Transaction)))
       if (debtId && effect) debtDelta.set(debtId, (debtDelta.get(debtId) ?? 0) + effect)
     }

@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "icons": "node scripts/make-icons.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:import": "node --import ./scripts/ts-resolve.mjs scripts/test-import.ts"
   },
   "dependencies": {
     "firebase": "^13.4.0",

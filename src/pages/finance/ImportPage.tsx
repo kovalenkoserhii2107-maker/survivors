@@ -14,6 +14,7 @@ import { importRows, saveAccount, useFinanceData, type ImportRow } from '../../f
 import { CategoryIcon, useCategoryName, useFamily } from '../../features/finance/ui'
 import { buildRows, monoAccounts, monoLabel, monoStatement, type MonoAccount } from '../../features/import/build'
 import {
+  cardLast4,
   detectMapping,
   detectPreset,
   findHeaderRow,
@@ -26,7 +27,7 @@ import {
   type Table,
 } from '../../features/import/parse'
 
-const ROLES: ColumnRole[] = ['date', 'description', 'amount', 'debit', 'credit', 'currency', 'mcc']
+const ROLES: ColumnRole[] = ['date', 'description', 'amount', 'direction', 'fee', 'debit', 'credit', 'currency', 'mcc']
 const PAGE = 60
 
 /**
@@ -38,7 +39,7 @@ export function ImportPage() {
   const navigate = useNavigate()
   const f = useFinanceData()
   const d = useDebtsData()
-  const { myName } = useFamily()
+  const { myName, members } = useFamily()
   const catName = useCategoryName()
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -67,6 +68,7 @@ export function ImportPage() {
     setMessage(null)
     setShown(PAGE)
     setBankOverride('')
+    setAccountId('')
   }
 
   const onFile = async (file?: File) => {
@@ -90,13 +92,33 @@ export function ImportPage() {
   )
   useEffect(() => {
     let cancel = false
-    buildRows(parsed, { rules: f.rules, existing: f.txs, debts: d.debts, payments: d.payments, rates: d.rates, account }).then((r) => {
+    buildRows(parsed, {
+      rules: f.rules,
+      existing: f.txs,
+      debts: d.debts,
+      payments: d.payments,
+      rates: d.rates,
+      account,
+      accounts: f.accounts,
+      familyNames: members.map((m) => m.name ?? '').filter(Boolean),
+    }).then((r) => {
       if (!cancel) setRows(r)
     })
     return () => {
       cancel = true
     }
-  }, [parsed, accountId, f.rules.length, f.txs.length, d.debts.length, d.payments.length]) // eslint-disable-line
+  }, [parsed, accountId, f.rules.length, f.txs.length, d.debts.length, d.payments.length, members.length]) // eslint-disable-line
+
+  // карта по умолчанию: по последним 4 цифрам из шапки выписки, иначе по банку
+  useEffect(() => {
+    if (!source || accountId) return
+    const ends = cardLast4(source.table, headerRow)
+    const bankName = (bankOverride ? BANK_BY_ID.get(bankOverride) : detected ? BANK_BY_ID.get(detected.id) : undefined)
+    const byCard = f.accounts.find((a) => ends.some((e) => a.last4 === e || a.name.includes(e)))
+    const byBank = bankName ? f.accounts.filter((a) => bankName.aliases.some((al) => a.bank.toLowerCase().includes(al) || a.name.toLowerCase().includes(al))) : []
+    const pick = byCard ?? (byBank.length === 1 ? byBank[0] : undefined)
+    if (pick) setAccountId(pick.id)
+  }, [source, headerRow, f.accounts.length]) // eslint-disable-line
 
   const fresh = rows.filter((r) => r.include && !r.duplicate)
   const debtCount = fresh.filter((r) => r.debtMatch).length
@@ -133,6 +155,8 @@ export function ImportPage() {
     time: t.imp.colDate,
     description: t.imp.colDescription,
     amount: t.imp.colAmount,
+    direction: t.imp.colDirection,
+    fee: t.imp.colFee,
     debit: t.imp.colDebit,
     credit: t.imp.colCredit,
     currency: t.imp.colCurrency,

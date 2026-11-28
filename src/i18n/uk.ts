@@ -305,6 +305,8 @@ export const uk: Dict = {
     colDate: 'Дата',
     colDescription: 'Опис',
     colAmount: 'Сума',
+    colDirection: 'Списання/зарахування',
+    colFee: 'Комісія',
     colDebit: 'Списання',
     colCredit: 'Зарахування',
     colCurrency: 'Валюта',
