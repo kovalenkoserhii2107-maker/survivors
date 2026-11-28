@@ -219,6 +219,7 @@ export const uk: Dict = {
     pasteJson: 'Вставити JSON текстом',
     pasteHint: 'Вставте вміст файлу бекапу',
     load: 'Завантажити',
+    loadConfirm: 'Так, завантажити',
     backup: 'Резервна копія',
     backupHint: 'Усі дані в одному JSON-файлі. Ключі API до файлу не потрапляють.',
     exportBtn: 'Завантажити бекап',

@@ -217,6 +217,7 @@ export const ru = {
     pasteJson: 'Вставить JSON текстом',
     pasteHint: 'Вставьте содержимое файла бэкапа',
     load: 'Загрузить',
+    loadConfirm: 'Да, загрузить',
     backup: 'Резервная копия',
     backupHint: 'Все данные в одном JSON-файле. Ключи API в файл не попадают.',
     exportBtn: 'Скачать бэкап',

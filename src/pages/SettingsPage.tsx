@@ -175,9 +175,16 @@ function BackupGroup() {
   const [message, setMessage] = useState<string | null>(null)
   const [pasteOpen, setPasteOpen] = useState(false)
   const [pasteText, setPasteText] = useState('')
+  const [pasteArmed, setPasteArmed] = useState(false)
 
+  // два нажатия вместо системного окна: «Загрузить» → «Да, перезаписать»
   const onPaste = async () => {
-    if (!pasteText.trim() || !confirm(t.settings.importConfirm)) return
+    if (!pasteText.trim()) return
+    if (!pasteArmed) {
+      setPasteArmed(true)
+      return
+    }
+    setPasteArmed(false)
     setBusy(true)
     try {
       const n = await importAll(pasteText)
@@ -233,14 +240,22 @@ function BackupGroup() {
         <div className="ios-row px-4 pb-3">
           <textarea
             value={pasteText}
-            onChange={(e) => setPasteText(e.target.value)}
+            onChange={(e) => {
+              setPasteText(e.target.value)
+              setPasteArmed(false)
+            }}
             placeholder={t.settings.pasteHint}
             rows={6}
             aria-label={t.settings.pasteJson}
             className="w-full rounded-lg bg-bg p-2 font-mono text-[13px] outline-none"
           />
-          <button onClick={onPaste} disabled={busy || !pasteText.trim()} className="mt-2 font-semibold text-blue disabled:opacity-40">
-            {t.settings.load}
+          {pasteArmed && <p className="mt-2 text-[13px] text-orange">{t.settings.importConfirm}</p>}
+          <button
+            onClick={onPaste}
+            disabled={busy || !pasteText.trim()}
+            className={`mt-2 font-semibold disabled:opacity-40 ${pasteArmed ? 'text-red' : 'text-blue'}`}
+          >
+            {pasteArmed ? t.settings.loadConfirm : t.settings.load}
           </button>
         </div>
       )}
