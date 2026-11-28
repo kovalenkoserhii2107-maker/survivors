@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
 /* ───────────────────────── Экран с крупным заголовком (Large Title) ───────────────────────── */
 
@@ -7,7 +8,21 @@ import { ChevronRight } from 'lucide-react'
  * Каркас экрана как в iOS: крупный заголовок, который при прокрутке
  * превращается в компактную полупрозрачную панель сверху.
  */
-export function Page({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+export function Page({
+  title,
+  action,
+  back,
+  right,
+  children,
+}: {
+  title: string
+  action?: ReactNode
+  /** кнопка «‹ Назад» слева в панели */
+  back?: { to: string; label: string }
+  /** действие справа в панели (например «Готово») */
+  right?: ReactNode
+  children: ReactNode
+}) {
   const sentinel = useRef<HTMLDivElement>(null)
   const [compact, setCompact] = useState(false)
 
@@ -27,10 +42,17 @@ export function Page({ title, action, children }: { title: string; action?: Reac
           compact ? 'bg-bar shadow-[0_0.5px_0_var(--line)] backdrop-blur-xl backdrop-saturate-200' : ''
         }`}
       >
-        <div className="mx-auto flex h-11 max-w-xl items-center justify-center px-4">
-          <span className={`text-[17px] font-semibold transition-opacity duration-200 ${compact ? 'opacity-100' : 'opacity-0'}`}>
+        <div className="relative mx-auto flex h-11 max-w-xl items-center justify-center px-4">
+          {back && (
+            <Link to={back.to} className="absolute left-1 flex items-center text-[17px] text-blue active:opacity-50">
+              <ChevronLeft size={30} strokeWidth={2.2} className="-mr-0.5" />
+              {back.label}
+            </Link>
+          )}
+          <span className={`max-w-[55%] truncate text-[17px] font-semibold transition-opacity duration-200 ${compact ? 'opacity-100' : 'opacity-0'}`}>
             {title}
           </span>
+          {right && <span className="absolute right-4 text-[17px] text-blue">{right}</span>}
         </div>
       </div>
 
@@ -215,4 +237,113 @@ export function Segmented<T extends string>({
 /** Строка «скоро появится» для модулей следующих этапов. */
 export function ComingSoonRow({ icon, text, stageLabel }: { icon: ReactNode; text: string; stageLabel: string }) {
   return <Row icon={icon} title={text} subtitle={<span className="text-orange">{stageLabel}</span>} />
+}
+
+/* ───────────────────────── Поля ввода в стиле «Настроек» ───────────────────────── */
+
+const fieldInput =
+  'min-w-0 flex-1 bg-transparent text-right text-ink outline-none placeholder:text-faint disabled:text-muted'
+
+/** Строка формы: подпись слева, поле справа. */
+export function FieldRow({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <Row>
+      <label className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="shrink-0">{label}</span>
+        {children}
+      </label>
+    </Row>
+  )
+}
+
+/** Число: принимает и запятую, и точку. Пустое поле → undefined. */
+export function parseNumber(text: string): number | undefined {
+  const v = text.replace(/\s/g, '').replace(',', '.')
+  if (!v) return undefined
+  const n = Number(v)
+  return Number.isFinite(n) ? n : undefined
+}
+
+export function NumberField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  suffix,
+}: {
+  label: ReactNode
+  value: number | undefined | null
+  onChange: (v: number | undefined) => void
+  placeholder?: string
+  suffix?: string
+}) {
+  const [text, setText] = useState(value == null ? '' : String(value).replace('.', ','))
+  useEffect(() => {
+    setText((t) => (parseNumber(t) === (value ?? undefined) ? t : value == null ? '' : String(value).replace('.', ',')))
+  }, [value])
+  return (
+    <FieldRow label={label}>
+      <input
+        inputMode="decimal"
+        value={text}
+        placeholder={placeholder}
+        onChange={(e) => {
+          setText(e.target.value)
+          onChange(parseNumber(e.target.value))
+        }}
+        className={fieldInput}
+      />
+      {suffix && <span className="shrink-0 text-muted">{suffix}</span>}
+    </FieldRow>
+  )
+}
+
+export function TextField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  type = 'text',
+}: {
+  label: ReactNode
+  value: string | undefined
+  onChange: (v: string) => void
+  placeholder?: string
+  type?: 'text' | 'date'
+}) {
+  return (
+    <FieldRow label={label}>
+      <input type={type} value={value ?? ''} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={fieldInput} />
+    </FieldRow>
+  )
+}
+
+export function SelectField<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: ReactNode
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (v: T) => void
+}) {
+  return (
+    <FieldRow label={label}>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+        className={`${fieldInput} appearance-none text-muted`}
+        dir="rtl"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <ChevronRight size={18} className="-mr-1 shrink-0 rotate-90 text-faint" />
+    </FieldRow>
+  )
 }

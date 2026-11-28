@@ -1,10 +1,13 @@
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { Landmark, Wallet, UtensilsCrossed, Tag, Ellipsis } from 'lucide-react'
 import { useI18n } from '../i18n'
 
 /** Таб-бар iOS: полупрозрачный с размытием, тонкая линия сверху, отступ под полоску «Домой». */
 export function BottomNav() {
   const { t } = useI18n()
+  const { pathname } = useLocation()
+  // экраны модуля «Долги» подсвечивают первую вкладку
+  const debtsActive = pathname === '/' || /^\/(debts|calendar|plan)/.test(pathname)
   const items = [
     { to: '/', label: t.nav.debts, Icon: Landmark, end: true },
     { to: '/finance', label: t.nav.finance, Icon: Wallet },
@@ -23,16 +26,19 @@ export function BottomNav() {
               end={end}
               className={({ isActive }) =>
                 `flex h-full flex-col items-center justify-center gap-[3px] pt-1 text-[10px] font-medium tracking-[0.1px] ${
-                  isActive ? 'text-blue' : 'text-gray'
+                  (to === '/' ? debtsActive : isActive) ? 'text-blue' : 'text-gray'
                 }`
               }
             >
-              {({ isActive }) => (
-                <>
-                  <Icon size={25} strokeWidth={isActive ? 2.2 : 1.8} />
-                  <span>{label}</span>
-                </>
-              )}
+              {({ isActive: navActive }) => {
+                const isActive = to === '/' ? debtsActive : navActive
+                return (
+                  <>
+                    <Icon size={25} strokeWidth={isActive ? 2.2 : 1.8} />
+                    <span>{label}</span>
+                  </>
+                )
+              }}
             </NavLink>
           </li>
         ))}

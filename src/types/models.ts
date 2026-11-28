@@ -26,14 +26,19 @@ export interface Household {
 }
 
 export interface AppSettings {
-  payday: { husband?: number; wife?: number }
-  cushionTarget: number
-  rates: { USD: number; EUR: number; updatedAt?: Timestamp }
-  reminderDays: 1 | 2 | 3
-  family: { adults: number; kids: number }
-  foodWeeklyBudget: number
-  dislikedFoods: string[]
-  preferences: string[]
+  /** деньги на дебетовых картах и наличными сейчас (вводится вручную до Этапа 3) */
+  cashNow?: number
+  cashUpdatedAt?: Timestamp
+  cashUpdatedBy?: string
+  /** подушка безопасности */
+  cushion?: { amount: number; currency: Currency; note?: string }
+  cushionTarget?: number
+  rates?: { USD: number; EUR: number; date?: string; updatedAt?: Timestamp }
+  reminderDays?: number
+  family?: { adults: number; kids: number }
+  foodWeeklyBudget?: number
+  dislikedFoods?: string[]
+  preferences?: string[]
 }
 
 export interface Secrets {
@@ -59,9 +64,13 @@ export interface IncomeSource {
   who: Who
   amount: number
   currency: Currency
-  dayOfMonth: number
+  /** день прихода; не задан — неизвестен */
+  dayOfMonth?: number
+  /** для нерегулярных: ожидаемая дата */
+  expectedDate?: ISODate
   accountId?: string
-  kind: 'salary' | 'bonus' | 'other'
+  kind: 'salary' | 'advance' | 'bonus' | 'other'
+  note?: string
   /** нерегулярный доход (квартальная премия) — не учитывается в плане погашения */
   irregular: boolean
 }
@@ -75,16 +84,26 @@ export interface Debt {
   currency: Currency
   balance: number
   limit?: number
-  /** ставка, % в месяц */
-  ratePctMonthly: number
-  paymentType: 'minimum' | 'fixed'
+  /** ставка, % в месяц; null — неизвестна (нужно уточнить) */
+  ratePctMonthly: number | null
+  /** ставка при просрочке, % в месяц */
+  overdueRatePct?: number
+  /** minimum — % от долга; fixed — фиксированный платёж; none — без графика (личный долг) */
+  paymentType: 'minimum' | 'fixed' | 'none'
   minPaymentPct?: number
   minPaymentAmount?: number
   fixedPayment?: number
-  /** день месяца, до которого нужно заплатить */
-  paymentDay: number
+  /** сколько платим на самом деле, если больше минимального (ипотека: 5 000 вместо 4 141,50) */
+  plannedPayment?: number
+  /** день месяца, до которого нужно заплатить; 31 = последний день месяца */
+  paymentDay?: number
+  /** с какой даты ведём учёт (платежи раньше не показываем) */
+  trackFrom?: ISODate
   lastPaymentDate?: ISODate
+  /** дата последнего платежа по графику (рассрочки, ипотека) */
   endDate?: ISODate
+  /** к какой дате хотим вернуть (личный долг) */
+  targetDate?: ISODate
   interestThisMonth?: number
   gracePeriodDays?: number
   accountId?: string
@@ -92,6 +111,9 @@ export interface Debt {
   matchPatterns?: string[]
   closedAt?: ISODate
   notes?: string
+  /** что нужно уточнить (показываем оранжевым) */
+  todo?: string[]
+  order?: number
 }
 
 export interface Payment {

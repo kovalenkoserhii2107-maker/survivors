@@ -1,0 +1,121 @@
+import { useMemo, useState } from 'react'
+import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useI18n } from '../i18n'
+import { ActionRow, Group, Page, Row } from '../components/ui'
+import { formatDay, formatMoney, formatMonth } from '../lib/format'
+import { addMonths, daysInMonth, ym } from '../features/debts/calc'
+import { PaymentRow, useDebtsModel } from '../features/debts/model'
+import { buildIcs, downloadIcs } from '../features/debts/ics'
+
+/** Календарь платежей: сетка месяца с точками + список платежей по дням. */
+export function CalendarPage() {
+  const { t, fmt, locale } = useI18n()
+  const m = useDebtsModel()
+  const { items, debts, today } = m
+  const debtById = useMemo(() => new Map(debts.map((d) => [d.id, d])), [debts])
+
+  const [[y, m0], setMonth] = useState<[number, number]>(() => {
+    const d = new Date()
+    return [d.getFullYear(), d.getMonth()]
+  })
+  const [selected, setSelected] = useState<string | null>(null)
+  const month = ym(y, m0)
+  const monthItems = items.filter((i) => i.dueDate.startsWith(month))
+  const total = monthItems.reduce((a, i) => a + i.amountUah, 0)
+  const paid = monthItems.filter((i) => i.status === 'paid').reduce((a, i) => a + i.amountUah, 0)
+
+  // сетка: понедельник — первый день недели
+  const firstWeekday = (new Date(y, m0, 1).getDay() + 6) % 7
+  const cells: (number | null)[] = [...Array(firstWeekday).fill(null), ...Array.from({ length: daysInMonth(y, m0) }, (_, i) => i + 1)]
+  const dayKey = (d: number) => `${month}-${String(d).padStart(2, '0')}`
+
+  const shown = selected ? monthItems.filter((i) => i.dueDate === selected) : monthItems
+  const byDate = shown.reduce<Record<string, typeof shown>>((acc, i) => ((acc[i.dueDate] ??= []).push(i), acc), {})
+
+  const exportIcs = () => {
+    const ics = buildIcs(items, debts, m.reminderDays, (i) => formatMoney(i.amount, locale, i.currency))
+    downloadIcs(ics)
+  }
+
+  const go = (n: number) => {
+    setSelected(null)
+    setMonth(addMonths(y, m0, n))
+  }
+
+  return (
+    <Page title={t.cal.title} back={{ to: '/', label: t.debts.title }}>
+      <section className="rounded-2xl bg-surface p-3">
+        <div className="mb-2 flex items-center justify-between px-1">
+          <span className="text-[17px] font-semibold capitalize">{formatMonth(month, locale)}</span>
+          <span className="flex gap-4 text-blue">
+            <button onClick={() => go(-1)} aria-label="prev" className="active:opacity-50">
+              <ChevronLeft size={24} />
+            </button>
+            <button onClick={() => go(1)} aria-label="next" className="active:opacity-50">
+              <ChevronRight size={24} />
+            </button>
+          </span>
+        </div>
+        <div className="grid grid-cols-7 text-center text-[11px] font-semibold uppercase text-faint">
+          {t.cal.weekdays.split(',').map((w) => (
+            <span key={w} className="py-1">
+              {w}
+            </span>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 text-center">
+          {cells.map((d, i) => {
+            if (d == null) return <span key={`e${i}`} />
+            const key = dayKey(d)
+            const dayItems = monthItems.filter((x) => x.dueDate === key)
+            const isToday = key === today
+            const isSel = key === selected
+            const overdue = dayItems.some((x) => x.status === 'planned' && x.dueDate < today)
+            const allPaid = dayItems.length > 0 && dayItems.every((x) => x.status === 'paid')
+            return (
+              <button key={key} onClick={() => setSelected(isSel ? null : key)} className="flex flex-col items-center py-1">
+                <span
+                  className={`grid size-9 place-items-center rounded-full text-[17px] ${
+                    isSel ? 'bg-ink text-bg font-semibold' : isToday ? 'bg-red text-white font-semibold' : ''
+                  }`}
+                >
+                  {d}
+                </span>
+                <span className="mt-0.5 flex h-1.5 gap-0.5">
+                  {dayItems.length > 0 && (
+                    <span className={`size-1.5 rounded-full ${overdue ? 'bg-red' : allPaid ? 'bg-green' : 'bg-orange'}`} />
+                  )}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
+      <Group>
+        <Row title={t.cal.total} detail={<span className="font-semibold text-ink">{formatMoney(total, locale)}</span>} />
+        <Row title={t.cal.paid} detail={<span className="text-green">{formatMoney(paid, locale)}</span>} />
+        <Row title={t.cal.left} detail={<span className="text-orange">{formatMoney(total - paid, locale)}</span>} />
+      </Group>
+
+      {Object.keys(byDate).length === 0 && (
+        <Group>
+          <Row title={<span className="text-muted">{t.cal.nothing}</span>} />
+        </Group>
+      )}
+      {Object.entries(byDate).map(([date, list]) => (
+        <Group key={date} header={formatDay(date, locale, true)}>
+          {list.map((it) => (
+            <PaymentRow key={it.id} item={it} debt={debtById.get(it.debtId)} today={today} showDate={false} />
+          ))}
+        </Group>
+      ))}
+
+      <Group footer={fmt(t.cal.exportHint, { n: m.reminderDays })}>
+        <ActionRow icon={<CalendarPlus size={20} />} onClick={exportIcs}>
+          {t.cal.exportIcs}
+        </ActionRow>
+      </Group>
+    </Page>
+  )
+}

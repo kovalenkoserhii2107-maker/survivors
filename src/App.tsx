@@ -8,6 +8,9 @@ import { useOnline } from './lib/hooks'
 import { DebtsPage } from './pages/DebtsPage'
 import { FinancePage, FoodPage, PromosPage } from './pages/PlaceholderPages'
 import { SettingsPage } from './pages/SettingsPage'
+import { CalendarPage } from './pages/CalendarPage'
+import { PlanPage } from './pages/PlanPage'
+import { DebtPage } from './pages/DebtPage'
 
 function Splash() {
   return (
@@ -41,6 +44,9 @@ export default function App() {
       <main className="mx-auto max-w-xl pb-[calc(49px+env(safe-area-inset-bottom))]">
         <Routes>
           <Route path="/" element={<DebtsPage />} />
+          <Route path="/debts/:id" element={<DebtPage />} />
+          <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/plan" element={<PlanPage />} />
           <Route path="/finance" element={<FinancePage />} />
           <Route path="/food" element={<FoodPage />} />
           <Route path="/promos" element={<PromosPage />} />

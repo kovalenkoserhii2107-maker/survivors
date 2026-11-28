@@ -1,0 +1,351 @@
+/**
+ * Все расчёты модуля «Долги». Чистые функции без React и Firebase — их легко проверить.
+ *
+ * Термины:
+ *  - «минимальный платёж» — что банк требует (4% от долга, фиксированный платёж рассрочки);
+ *  - «плановый платёж» — что мы реально платим (ипотека: по графику 4 141,50, а платим 5 000);
+ *  - «лавина» — лишние деньги идут на долг с самой высокой ставкой;
+ *  - «снежный ком» — лишние деньги идут на самый маленький долг.
+ */
+import type { Currency, Debt, IncomeSource, Payment } from '../../types/models'
+
+export type WithId<T> = T & { id: string }
+export type Rates = { USD: number; EUR: number }
+export type Strategy = 'avalanche' | 'snowball'
+
+/* ───────────── Деньги и даты ───────────── */
+
+export const toUah = (amount: number, currency: Currency, rates: Rates): number =>
+  currency === 'UAH' ? amount : amount * (rates[currency] || 0)
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** Дата → 'YYYY-MM-DD' в местном времени */
+export const ymd = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+export const ym = (y: number, m0: number): string => `${y}-${pad(m0 + 1)}`
+export const parseYmd = (s: string): Date => {
+  const [y, m, d] = s.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+export const daysInMonth = (y: number, m0: number): number => new Date(y, m0 + 1, 0).getDate()
+export const addMonths = (y: number, m0: number, n: number): [number, number] => {
+  const t = y * 12 + m0 + n
+  return [Math.floor(t / 12), ((t % 12) + 12) % 12]
+}
+/** День платежа в конкретном месяце. 31 = «последний день месяца». */
+export const dueDateIn = (y: number, m0: number, day: number): string =>
+  `${ym(y, m0)}-${pad(Math.min(day, daysInMonth(y, m0)))}`
+export const daysBetween = (a: string, b: string): number =>
+  Math.round((parseYmd(b).getTime() - parseYmd(a).getTime()) / 86_400_000)
+
+export const paymentId = (debtId: string, dueDate: string) => `${debtId}_${dueDate.slice(0, 7)}`
+
+/* ───────────── Один долг ───────────── */
+
+export const isOpen = (d: Debt): boolean => !d.closedAt && d.balance > 0.005
+
+/** Проценты за месяц в валюте долга (ставка неизвестна → 0). */
+export const monthlyInterest = (d: Debt, balance = d.balance): number =>
+  d.ratePctMonthly ? (Math.max(balance, 0) * d.ratePctMonthly) / 100 : 0
+
+/** Минимальный платёж, который требует банк. */
+export function minPayment(d: Debt, balance = d.balance): number {
+  if (balance <= 0.005 || d.paymentType === 'none') return 0
+  if (d.paymentType === 'fixed') return Math.min(d.fixedPayment ?? d.minPaymentAmount ?? 0, balance)
+  const byPct = d.minPaymentPct ? Math.ceil((balance * d.minPaymentPct) / 100) : 0
+  return Math.min(Math.max(byPct, d.minPaymentAmount ?? 0), balance)
+}
+
+/** Сколько мы реально платим в месяц. */
+export const plannedPayment = (d: Debt, balance = d.balance): number =>
+  d.plannedPayment ? Math.min(d.plannedPayment, Math.max(balance, 0)) : minPayment(d, balance)
+
+/** Сколько платежей осталось по рассрочке. */
+const installmentsLeft = (d: Debt): number => {
+  const p = d.fixedPayment ?? 0
+  return p > 0 ? Math.ceil(d.balance / p - 1e-6) : 0
+}
+
+/** Плановые даты и суммы платежей по долгу в диапазоне [from, to]. */
+export function scheduleFor(d: Debt, from: string, to: string): { dueDate: string; amount: number }[] {
+  if (!isOpen(d) || !d.paymentDay || d.paymentType === 'none') return []
+  const out: { dueDate: string; amount: number }[] = []
+
+  // Рассрочка с известной датой окончания: N оставшихся платежей, последний — в месяц endDate
+  if (d.kind === 'installment' && d.endDate && d.fixedPayment) {
+    const n = installmentsLeft(d)
+    const end = parseYmd(d.endDate)
+    for (let i = n - 1; i >= 0; i--) {
+      const [y, m0] = addMonths(end.getFullYear(), end.getMonth(), -i)
+      const dueDate = dueDateIn(y, m0, d.paymentDay)
+      const amount = i === 0 ? Math.round((d.balance - (n - 1) * d.fixedPayment) * 100) / 100 : d.fixedPayment
+      if (dueDate >= from && dueDate <= to) out.push({ dueDate, amount })
+    }
+    return out
+  }
+
+  // Кредитка, ипотека и прочее: каждый месяц
+  const start = parseYmd(from)
+  const amount = plannedPayment(d)
+  for (let i = 0; i < 60; i++) {
+    const [y, m0] = addMonths(start.getFullYear(), start.getMonth(), i)
+    const dueDate = dueDateIn(y, m0, d.paymentDay)
+    if (dueDate > to || (d.endDate && dueDate > d.endDate)) break
+    if (dueDate >= from) out.push({ dueDate, amount })
+  }
+  return out
+}
+
+/* ───────────── Календарь ───────────── */
+
+export interface DueItem {
+  id: string // = paymentId
+  debtId: string
+  dueDate: string
+  amount: number
+  currency: Currency
+  amountUah: number
+  status: 'planned' | 'paid'
+  payment?: WithId<Payment>
+}
+
+/**
+ * Все платежи в диапазоне: плановые (из графика) + уже отмеченные оплаченными.
+ * График начинается не раньше debt.trackFrom (дата, с которой мы ведём учёт), чтобы не было «старых долгов».
+ */
+export function dueItems(
+  debts: WithId<Debt>[],
+  payments: WithId<Payment>[],
+  from: string,
+  to: string,
+  rates: Rates,
+): DueItem[] {
+  const byId = new Map(payments.map((p) => [p.id, p]))
+  const items: DueItem[] = []
+  const debtMap = new Map(debts.map((d) => [d.id, d]))
+
+  for (const d of debts) {
+    const start = d.trackFrom && d.trackFrom > from ? d.trackFrom : from
+    for (const s of scheduleFor(d, start, to)) {
+      const id = paymentId(d.id, s.dueDate)
+      if (byId.has(id)) continue // в этом месяце уже оплачено — покажем запись оплаты
+      items.push({ id, debtId: d.id, dueDate: s.dueDate, amount: s.amount, currency: d.currency, amountUah: toUah(s.amount, d.currency, rates), status: 'planned' })
+    }
+  }
+  for (const p of payments) {
+    if (p.status !== 'paid' || p.dueDate < from || p.dueDate > to) continue
+    const d = debtMap.get(p.debtId)
+    const currency = d?.currency ?? 'UAH'
+    const amount = p.paidAmount ?? p.amount
+    items.push({ id: p.id, debtId: p.debtId, dueDate: p.dueDate, amount, currency, amountUah: toUah(amount, currency, rates), status: 'paid', payment: p })
+  }
+  return items.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.debtId.localeCompare(b.debtId))
+}
+
+/* ───────────── Доходы и «свободно на день» ───────────── */
+
+/** Ближайший регулярный доход начиная с завтрашнего дня (премии и доходы без даты не учитываем). */
+export function nextIncome(incomes: WithId<IncomeSource>[], today: string): { date: string; amount: number; name: string } | null {
+  const t = parseYmd(today)
+  let best: { date: string; amount: number; name: string } | null = null
+  for (const inc of incomes) {
+    if (inc.irregular || !inc.dayOfMonth) continue
+    for (let i = 0; i < 2; i++) {
+      const [y, m0] = addMonths(t.getFullYear(), t.getMonth(), i)
+      const date = dueDateIn(y, m0, inc.dayOfMonth)
+      if (date > today) {
+        if (!best || date < best.date) best = { date, amount: inc.amount, name: inc.name }
+        break
+      }
+    }
+  }
+  return best
+}
+
+/**
+ * Свободно на день до следующей зарплаты:
+ * (деньги сейчас − обязательные платежи до зарплаты) / дней до зарплаты.
+ */
+export function freePerDay(cashNow: number, dueBeforeIncomeUah: number, today: string, incomeDate: string): { perDay: number; days: number; left: number } {
+  const days = Math.max(1, daysBetween(today, incomeDate))
+  const left = cashNow - dueBeforeIncomeUah
+  return { perDay: left / days, days, left }
+}
+
+/* ───────────── План погашения ───────────── */
+
+export interface PlanOptions {
+  strategy: Strategy
+  extraMonthly: number
+  /** Разовая сумма в первый месяц (например, премия) */
+  lumpSum?: number
+  /** Только минимальные платежи, освободившиеся деньги никуда не идут (для сравнения) */
+  minimumsOnly?: boolean
+  today: string
+  rates: Rates
+  maxMonths?: number
+}
+
+export interface PlanResult {
+  finished: boolean
+  months: number
+  freedomMonth: string | null
+  totalInterest: number
+  monthlyBudget: number
+  perDebt: Record<string, { closeMonth: string | null; interest: number }>
+  /** Порядок, в котором лишние деньги идут на долги */
+  order: string[]
+  timeline: { month: string; totalUah: number }[]
+}
+
+function orderDebts(list: { id: string; rate: number; bal: number }[], strategy: Strategy): string[] {
+  const sorted = [...list].sort((a, b) =>
+    strategy === 'avalanche' ? b.rate - a.rate || a.bal - b.bal : a.bal - b.bal || b.rate - a.rate,
+  )
+  return sorted.map((x) => x.id)
+}
+
+/**
+ * Помесячная симуляция. Месяц 0 — текущий (платим только то, что осталось до конца месяца,
+ * проценты за него уже в остатке). Дальше каждый месяц: начисляем проценты → платим минимумы →
+ * остаток бюджета (лишние деньги + платежи закрытых долгов) направляем по стратегии.
+ */
+export function simulatePlan(debts: WithId<Debt>[], opts: PlanOptions): PlanResult {
+  const { rates, today } = opts
+  const maxMonths = opts.maxMonths ?? 600
+  const t = parseYmd(today)
+  const open = debts.filter(isOpen)
+
+  // Всё считаем в гривне по текущему курсу
+  type S = { d: WithId<Debt>; bal: number; k: number; interest: number; closeMonth: string | null }
+  const st: S[] = open.map((d) => {
+    const k = toUah(1, d.currency, rates)
+    return { d, bal: d.balance * k, k, interest: 0, closeMonth: null }
+  })
+  const balOf = (s: S) => s.bal / s.k // остаток в валюте долга
+  const pay = (s: S, uah: number) => {
+    const amt = Math.min(uah, s.bal)
+    s.bal -= amt
+    return amt
+  }
+  const closeIfDone = (s: S, month: string) => {
+    if (s.bal <= 0.5 && !s.closeMonth) {
+      s.bal = 0
+      s.closeMonth = month
+    }
+  }
+
+  // Месяц 0: оставшиеся в этом месяце платежи
+  const monthEnd = dueDateIn(t.getFullYear(), t.getMonth(), 31)
+  const month0 = ym(t.getFullYear(), t.getMonth())
+  for (const s of st) {
+    for (const due of scheduleFor(s.d, today, monthEnd)) pay(s, due.amount * s.k)
+    closeIfDone(s, month0)
+  }
+  const timeline = [{ month: month0, totalUah: st.reduce((a, s) => a + s.bal, 0) }]
+
+  const minFor = (s: S) => (opts.minimumsOnly ? minPayment(s.d, balOf(s)) : plannedPayment(s.d, balOf(s))) * s.k
+  let budget = 0
+  let m = 0
+  let totalInterest = 0
+  let order: string[] = []
+
+  while (m < maxMonths && st.some((s) => s.bal > 0)) {
+    m++
+    const [y, m0] = addMonths(t.getFullYear(), t.getMonth(), m)
+    const month = ym(y, m0)
+    const live = st.filter((s) => s.bal > 0)
+
+    for (const s of live) {
+      const i = monthlyInterest(s.d, balOf(s)) * s.k
+      s.bal += i
+      s.interest += i
+      totalInterest += i
+    }
+
+    const mins = live.map((s) => minFor(s))
+    if (m === 1) budget = mins.reduce((a, b) => a + b, 0) + opts.extraMonthly
+    let paid = 0
+    live.forEach((s, idx) => (paid += pay(s, mins[idx])))
+
+    if (!opts.minimumsOnly) {
+      let free = Math.max(0, budget - paid) + (m === 1 ? opts.lumpSum ?? 0 : 0)
+      order = orderDebts(
+        st.filter((s) => s.bal > 0).map((s) => ({ id: s.d.id, rate: s.d.ratePctMonthly ?? 0, bal: s.bal })),
+        opts.strategy,
+      )
+      for (const id of order) {
+        if (free <= 0) break
+        const s = st.find((x) => x.d.id === id)!
+        free -= pay(s, free)
+      }
+    }
+    for (const s of live) closeIfDone(s, month)
+    timeline.push({ month, totalUah: st.reduce((a, s) => a + s.bal, 0) })
+  }
+
+  if (!order.length) {
+    order = orderDebts(st.map((s) => ({ id: s.d.id, rate: s.d.ratePctMonthly ?? 0, bal: s.d.balance * s.k })), opts.strategy)
+  }
+  const finished = st.every((s) => s.bal <= 0)
+  const lastClose = st.reduce<string | null>((acc, s) => (s.closeMonth && (!acc || s.closeMonth > acc) ? s.closeMonth : acc), null)
+
+  return {
+    finished,
+    months: m,
+    freedomMonth: finished ? lastClose ?? month0 : null,
+    totalInterest,
+    monthlyBudget: budget,
+    perDebt: Object.fromEntries(st.map((s) => [s.d.id, { closeMonth: s.closeMonth, interest: s.interest }])),
+    order,
+    timeline,
+  }
+}
+
+/** Изначальный порядок «куда идут лишние деньги» (для подсказок). */
+export function strategyOrder(debts: WithId<Debt>[], strategy: Strategy, rates: Rates): string[] {
+  return orderDebts(
+    debts.filter(isOpen).map((d) => ({ id: d.id, rate: d.ratePctMonthly ?? 0, bal: toUah(d.balance, d.currency, rates) })),
+    strategy,
+  )
+}
+
+/* ───────────── Предупреждения ───────────── */
+
+export type WarningCode = 'overdue' | 'dueSoon' | 'overLimit' | 'limitForInterest' | 'minOnlyInterest' | 'clarify'
+
+export interface DebtWarning {
+  level: 'critical' | 'warning' | 'info'
+  code: WarningCode
+  debtId: string
+  /** сумма для подстановки в текст (в валюте долга) */
+  amount?: number
+  date?: string
+  days?: number
+  fields?: string[]
+}
+
+export function debtWarnings(debts: WithId<Debt>[], items: DueItem[], today: string, reminderDays: number): DebtWarning[] {
+  const out: DebtWarning[] = []
+  for (const it of items) {
+    if (it.status !== 'planned') continue
+    const days = daysBetween(today, it.dueDate)
+    if (days < 0) out.push({ level: 'critical', code: 'overdue', debtId: it.debtId, amount: it.amount, date: it.dueDate, days: -days })
+    else if (days <= reminderDays) out.push({ level: 'warning', code: 'dueSoon', debtId: it.debtId, amount: it.amount, date: it.dueDate, days })
+  }
+  for (const d of debts.filter(isOpen)) {
+    if (d.kind === 'credit_card' && d.limit) {
+      const interest = monthlyInterest(d)
+      const available = d.limit - d.balance
+      if (available < 0) out.push({ level: 'critical', code: 'overLimit', debtId: d.id, amount: -available })
+      else if (interest > 0 && available < interest) out.push({ level: 'warning', code: 'limitForInterest', debtId: d.id, amount: interest - available })
+    }
+    if (d.ratePctMonthly && d.paymentType !== 'none' && !d.plannedPayment) {
+      const interest = monthlyInterest(d)
+      if (interest > 0 && minPayment(d) <= interest * 1.02) out.push({ level: 'warning', code: 'minOnlyInterest', debtId: d.id, amount: interest })
+    }
+    if (d.todo?.length) out.push({ level: 'info', code: 'clarify', debtId: d.id, fields: d.todo })
+  }
+  const rank = { critical: 0, warning: 1, info: 2 }
+  return out.sort((a, b) => rank[a.level] - rank[b.level])
+}
