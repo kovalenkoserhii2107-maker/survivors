@@ -79,19 +79,14 @@ export function installmentCost(d: Debt): { total: number; overpay: number; over
 }
 
 /**
- * Минимум по условиям Monobank: не меньше процентов по карте + месячных комиссий рассрочек,
- * которые списываются с этой карты (если они оплачены кредитными, а не своими деньгами).
+ * Минимум по условиям Monobank: 4% от долга на конец месяца (не меньше 100 ₴),
+ * комиссии рассрочек уже входят в эти 4%. Но после окончания льготного периода
+ * обязательный платёж не может быть меньше начисленных процентов (вместе с процентами за превышение лимита).
  */
-export function feeMinimum(card: Debt & { id: string }, debts: (Debt & { id: string })[]): { total: number; interest: number; fees: number } | null {
+export function feeMinimum(card: Debt & { id: string }): { total: number; interest: number } | null {
   if (!card.minIncludesFees) return null
-  const interest = monthlyInterest(card)
-  const fees = debts
-    .filter((d) => d.parentDebtId === card.id && isOpen(d))
-    .reduce((a, d) => {
-      const c = installmentCost(d)
-      return a + (c && d.totalPayments ? c.overpay / d.totalPayments : 0)
-    }, 0)
-  return { total: interest + fees, interest, fees }
+  const interest = card.interestThisMonth ?? monthlyInterest(card)
+  return { total: Math.max(minPayment(card), interest), interest }
 }
 
 /** Сколько платежей осталось по рассрочке. */
@@ -381,8 +376,8 @@ export function debtWarnings(debts: WithId<Debt>[], items: DueItem[], today: str
       const interest = monthlyInterest(d)
       if (interest > 0 && minPayment(d) <= interest * 1.02) out.push({ level: 'warning', code: 'minOnlyInterest', debtId: d.id, amount: interest })
     }
-    const fm = feeMinimum(d, debts)
-    if (fm && fm.total > minPayment(d) * 1.02) out.push({ level: 'warning', code: 'feeMinimum', debtId: d.id, amount: fm.total, fields: [String(Math.round(fm.interest)), String(Math.round(fm.fees))] })
+    const fm = feeMinimum(d)
+    if (fm && fm.total > minPayment(d) * 1.02) out.push({ level: 'warning', code: 'feeMinimum', debtId: d.id, amount: fm.total, fields: [String(Math.round(fm.interest))] })
     if (d.todo?.length) out.push({ level: 'info', code: 'clarify', debtId: d.id, fields: d.todo })
   }
   const rank = { critical: 0, warning: 1, info: 2 }

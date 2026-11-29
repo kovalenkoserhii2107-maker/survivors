@@ -108,12 +108,12 @@ export function DebtPage() {
           )}
           {stored.paymentType !== 'none' && <Row title={t.debt.minNow} detail={formatMoney(minPayment(stored), locale, stored.currency)} />}
           {(() => {
-            const fm = feeMinimum(stored, m.debts)
-            if (!fm) return null
+            const fm = feeMinimum(stored)
+            if (!fm || fm.total <= minPayment(stored) * 1.02) return null
             return (
               <Row
                 title={t.debt.feeMin}
-                subtitle={fmt(t.debt.feeMinHint, { interest: formatMoney(fm.interest, locale), fees: formatMoney(fm.fees, locale) })}
+                subtitle={fmt(t.debt.feeMinHint, { interest: formatMoney(fm.interest, locale) })}
                 detail={<span className="text-orange">{formatMoney(fm.total, locale, stored.currency)}</span>}
               />
             )
