@@ -45,6 +45,10 @@ export default defineConfig({
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,webmanifest}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         cleanupOutdatedCaches: true,
+        // Новая версия включается сразу после скачивания, а не «когда закроют все окна»:
+        // на iPhone приложение с экрана «Домой» почти никогда не закрывается полностью, и обновление ждало днями
+        skipWaiting: true,
+        clientsClaim: true,
         runtimeCaching: [
           {
             // Акции: сначала сеть, без сети — последняя сохранённая версия
