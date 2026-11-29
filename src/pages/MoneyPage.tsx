@@ -197,7 +197,7 @@ function Debts() {
           header={
             <span className="flex justify-between">
               <span>{t.kinds[kind]}</span>
-              <span className="tabular normal-case">{money(sum)}</span>
+              {list.length > 1 && <span className="tabular normal-case">{money(sum)}</span>}
             </span>
           }
         >

@@ -170,6 +170,7 @@ function PromoList({ items, header, footer, empty }: { items: PromoItem[]; heade
 /* ───────────── Главный экран «Акции» ───────────── */
 
 export function PromosPage({ embedded }: { embedded?: boolean } = {}) {
+  const perUnit = usePerUnit()
   const { t, fmt, locale } = useI18n()
   const navigate = useNavigate()
   const { loading, error, file, items } = usePromos()
@@ -233,7 +234,7 @@ export function PromosPage({ embedded }: { embedded?: boolean } = {}) {
       </div>
 
       {!searching && cat === 'all' && basics.length > 0 && (
-        <Group header={t.promos.basics} footer={[updated, t.promos.stockNote].filter(Boolean).join(' · ')}>
+        <Group header={t.promos.basics} footer={[t.promos.basicsFooter, updated, t.promos.stockNote].filter(Boolean).join(' · ')}>
           {basics.map(({ k, best }) => {
             const entries = Object.entries(best) as [StoreId, { v: number; x: PromoItem }][]
             const top = entries.sort((a, b) => a[1].v - b[1].v)[0]
@@ -247,7 +248,7 @@ export function PromosPage({ embedded }: { embedded?: boolean } = {}) {
                   <span className="flex flex-wrap gap-x-2">
                     {entries.map(([s, b]) => (
                       <span key={s} className={s === top[0] ? 'font-semibold text-green' : ''}>
-                        {STORES[s].name} {formatMoney(b.v, locale, 'UAH', b.v < 100 ? 2 : 0)}
+                        {STORES[s].name} {k === 'eggs' ? formatMoney(b.v, locale, 'UAH', 0) : perUnit(b.x, b.v)}
                       </span>
                     ))}
                   </span>
@@ -341,7 +342,7 @@ function HistoryChart({ series }: { series: { store: StoreId; points: [string, n
 
 export function PromoBasicPage() {
   const { key = '' } = useParams()
-  const { t, locale } = useI18n()
+  const { t, fmt, locale } = useI18n()
   const perUnit = usePerUnit()
   const { items, history } = usePromos()
   const name = t.promos.basic[key as keyof typeof t.promos.basic] ?? key
@@ -372,7 +373,19 @@ export function PromoBasicPage() {
                 </span>
               }
               subtitle={b ? <span className="line-clamp-1">{b.x.t}</span> : t.promos.noPromo}
-              detail={b ? <span className={b.v === cheapest ? 'font-semibold text-green' : 'text-ink'}>{perUnit(b.x, b.v, eggs)}</span> : '—'}
+              detail={
+                b ? (
+                  <span className="flex flex-col items-end leading-tight">
+                    <span className={`text-[17px] font-semibold ${b.v === cheapest ? 'text-green' : 'text-ink'}`}>
+                      {formatMoney(b.x.p, locale, 'UAH', 2)}
+                      {b.x.u === 'кг' && <span className="text-[13px] font-normal text-muted">/кг</span>}
+                    </span>
+                    {b.x.u !== 'кг' && <span className="text-[13px] text-muted">{perUnit(b.x, b.v, eggs)}</span>}
+                  </span>
+                ) : (
+                  '—'
+                )
+              }
             />
           )
         })}
@@ -388,7 +401,8 @@ export function PromoBasicPage() {
                 <span className="flex flex-wrap gap-x-3 text-muted">
                   {series.map((s) => (
                     <span key={s.store}>
-                      {formatDay(s.points.at(-1)![0], locale)} · {STORES[s.store].name}: {formatMoney(s.points.at(-1)![1], locale, 'UAH', 2)}
+                      {formatDay(s.points.at(-1)![0], locale)} · {STORES[s.store].name}:{' '}
+                      {fmt(eggs ? t.promos.per10 : key === 'oil' ? t.promos.perL : t.promos.perKg, { sum: formatMoney(s.points.at(-1)![1], locale, 'UAH', 2) })}
                     </span>
                   ))}
                 </span>
