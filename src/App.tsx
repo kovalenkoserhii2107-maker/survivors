@@ -7,7 +7,11 @@ import { BottomNav } from './components/BottomNav'
 import { useI18n } from './i18n'
 import { useOnline } from './lib/hooks'
 import { DebtsPage } from './pages/DebtsPage'
-import { FoodPage } from './pages/PlaceholderPages'
+import { FoodPage } from './pages/food/FoodPage'
+import { ListPage } from './pages/food/ListPage'
+import { MenuPage, RecipePage } from './pages/food/MenuPages'
+import { PantryItemPage, PantryPage } from './pages/food/PantryPages'
+import { ReceiptPage } from './pages/food/ReceiptPage'
 import { PromoAddPage, PromoBasicPage, PromosPage } from './pages/promos/PromosPages'
 import { FinancePage } from './pages/FinancePage'
 import { TxPage } from './pages/finance/TxPage'
@@ -77,6 +81,12 @@ export default function App() {
           <Route path="/finance/analytics" element={<AnalyticsPage />} />
           <Route path="/finance/import" element={<ImportPage />} />
           <Route path="/food" element={<FoodPage />} />
+          <Route path="/food/pantry" element={<PantryPage />} />
+          <Route path="/food/pantry/:id" element={<PantryItemPage />} />
+          <Route path="/food/list" element={<ListPage />} />
+          <Route path="/food/menu" element={<MenuPage />} />
+          <Route path="/food/menu/:menuId/:day/:meal" element={<RecipePage />} />
+          <Route path="/food/receipt" element={<ReceiptPage />} />
           <Route path="/promos" element={<PromosPage />} />
           <Route path="/promos/add" element={<PromoAddPage />} />
           <Route path="/promos/basic/:key" element={<PromoBasicPage />} />

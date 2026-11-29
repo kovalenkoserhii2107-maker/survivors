@@ -276,46 +276,88 @@ export interface Promo {
   addedBy?: string
 }
 
+export type PantryLocation = 'fridge' | 'freezer' | 'pantry' | 'spices'
+
 export interface PantryItem {
   name: string
-  category: string
+  category?: string
   qty: number
   unit: string
-  minQty: number
-  location: 'fridge' | 'freezer' | 'pantry' | 'spices'
+  /** когда остаётся столько или меньше — «заканчивается, нужно докупить» */
+  minQty?: number
+  location: PantryLocation
   expiresAt?: ISODate
+  updatedBy?: string
+  updatedAt?: Timestamp
 }
 
 export interface Ingredient {
   name: string
   qty: number
   unit: string
+  /** точное название продукта из запасов, если он есть дома */
+  pantryName?: string | null
 }
 
 export interface Recipe {
   title: string
   servings: number
+  timeMin?: number
   ingredients: Ingredient[]
   steps: string[]
+  /** КБЖУ на 1 порцию */
   kbju?: { kcal: number; protein: number; fat: number; carbs: number }
   tags?: string[]
 }
 
+export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack'
+
+export interface MenuMeal {
+  type: MealType
+  title: string
+  recipe?: Recipe | null
+  /** доедаем то, что приготовили раньше (рецепта нет) */
+  leftover?: boolean
+  cooked?: boolean
+  cookedBy?: string
+  /** что списали из запасов при отметке «приготовлено» (для отмены) */
+  deducted?: { pantryId: string; qty: number }[]
+}
+
+export interface MenuShoppingItem {
+  name: string
+  qty: number
+  unit: string
+  store?: Store | null
+  price?: number | null
+  oldPrice?: number | null
+  promoId?: string | null
+  location?: PantryLocation
+}
+
 export interface Menu {
   startDate: ISODate
-  days: { date: ISODate; meals: { type: 'breakfast' | 'lunch' | 'dinner' | 'snack'; recipeId?: string; title: string; cooked?: boolean }[] }[]
+  days: { date: ISODate; meals: MenuMeal[] }[]
   budget: number
   estimatedCost: number
   generatedBy: 'ai' | 'manual'
+  people?: number
+  notes?: string
+  shopping?: MenuShoppingItem[]
+  /** список покупок, собранный из этого меню */
+  listId?: string
+  createdBy?: string
+  createdAt?: Timestamp
 }
 
 export interface ShoppingList {
   title: string
   menuId?: string
   status: 'active' | 'done'
-  total: number
-  savings: number
+  total?: number
+  savings?: number
   createdAt: Timestamp
+  doneAt?: Timestamp
 }
 
 export interface ShoppingItem {
@@ -323,9 +365,13 @@ export interface ShoppingItem {
   qty: number
   unit: string
   store?: Store
+  /** цена за всю позицию (оценка или по акции) */
   price?: number
+  oldPrice?: number
   promoId?: string
+  location?: PantryLocation
   checked: boolean
   checkedBy?: string
+  addedBy?: string
   order: number
 }

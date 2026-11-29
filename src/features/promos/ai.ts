@@ -1,9 +1,10 @@
 /**
  * Распознавание акций по фото ценника/листовки или PDF каталога через Claude.
- * Ключ берётся из защищённого документа private/secrets (вводится вручную в «Ещё → Ключи API»).
- * SDK грузится только при первом распознавании — основное приложение от этого не тяжелеет.
  */
 import { z } from 'zod'
+import { CLAUDE_MODEL, RefusedError, claudeClient, fileBlock } from '../../lib/claude'
+
+export { RefusedError }
 
 const ItemSchema = z.object({
   title: z.string().describe('Название товара как на ценнике, с весом/объёмом, например «Молоко Яготинське 2,6% 900 г»'),
@@ -16,41 +17,11 @@ const ItemSchema = z.object({
 const ResultSchema = z.object({ items: z.array(ItemSchema) })
 export type RecognizedItem = z.infer<typeof ItemSchema>
 
-const MAX_SIDE = 2000
-
-/** Фото с iPhone бывают огромными — уменьшаем до 2000 px по большей стороне (JPEG). */
-async function imageToBase64(file: File): Promise<{ data: string; media: 'image/jpeg' }> {
-  const bitmap = await createImageBitmap(file)
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(bitmap.width * scale)
-  canvas.height = Math.round(bitmap.height * scale)
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  const url = canvas.toDataURL('image/jpeg', 0.85)
-  return { data: url.slice(url.indexOf(',') + 1), media: 'image/jpeg' }
-}
-
-async function fileToBase64(file: File): Promise<string> {
-  const buf = new Uint8Array(await file.arrayBuffer())
-  let bin = ''
-  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
-  return btoa(bin)
-}
-
-export class RefusedError extends Error {}
-
 export async function recognizePromos(file: File, apiKey: string, today: string): Promise<RecognizedItem[]> {
-  const [{ default: Anthropic }, { betaZodOutputFormat }] = await Promise.all([import('@anthropic-ai/sdk'), import('@anthropic-ai/sdk/helpers/beta/zod')])
-  // Ключ принадлежит семье и хранится в их защищённом документе — запрос идёт напрямую из браузера.
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true })
-
-  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
-  const media = isPdf
-    ? ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: await fileToBase64(file) } } as const)
-    : await imageToBase64(file).then(({ data, media }) => ({ type: 'image', source: { type: 'base64', media_type: media, data } }) as const)
+  const [client, { betaZodOutputFormat }, media] = await Promise.all([claudeClient(apiKey), import('@anthropic-ai/sdk/helpers/beta/zod'), fileBlock(file)])
 
   const response = await client.beta.messages.parse({
-    model: 'claude-opus-5-5',
+    model: CLAUDE_MODEL,
     max_tokens: 16000,
     // если основная модель откажется, запрос сам повторится на запасной
     betas: ['server-side-fallback-2026-07-01'],
