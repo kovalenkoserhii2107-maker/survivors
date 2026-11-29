@@ -70,6 +70,11 @@ export function Page({
   )
 }
 
+/** Экран целиком или только его содержимое — когда он встроен во вкладку с переключателем. */
+export function Frame({ embedded, children, ...page }: Parameters<typeof Page>[0] & { embedded?: boolean }) {
+  return embedded ? <>{children}</> : <Page {...page}>{children}</Page>
+}
+
 /* ───────────────────────── Сгруппированный список (как в «Настройках») ───────────────────────── */
 
 export function Group({ header, footer, children }: { header?: ReactNode; footer?: ReactNode; children: ReactNode }) {

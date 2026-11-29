@@ -7,14 +7,14 @@ import { BottomNav } from './components/BottomNav'
 import { useI18n } from './i18n'
 import { useOnline } from './lib/hooks'
 import { applyUpdate, useUpdates } from './lib/updates'
-import { DebtsPage } from './pages/DebtsPage'
-import { FoodPage } from './pages/food/FoodPage'
-import { ListPage } from './pages/food/ListPage'
+import { TodayPage } from './pages/TodayPage'
+import { MoneyPage } from './pages/MoneyPage'
+import { ShopPage } from './pages/ShopPage'
+import { ClaudePage } from './pages/ClaudePage'
 import { MenuPage, RecipePage } from './pages/food/MenuPages'
-import { PantryItemPage, PantryPage } from './pages/food/PantryPages'
+import { PantryItemPage } from './pages/food/PantryPages'
 import { ReceiptPage } from './pages/food/ReceiptPage'
-import { PromoAddPage, PromoBasicPage, PromosPage } from './pages/promos/PromosPages'
-import { FinancePage } from './pages/FinancePage'
+import { PromoAddPage, PromoBasicPage } from './pages/promos/PromosPages'
 import { TxPage } from './pages/finance/TxPage'
 import { AccountPage, AccountsPage } from './pages/finance/AccountsPage'
 import { BudgetsPage } from './pages/finance/BudgetsPage'
@@ -88,12 +88,15 @@ export default function App() {
       {/* отступ снизу = высота нижней навигации + полоска «Домой» */}
       <main className="mx-auto max-w-xl pb-[calc(49px+env(safe-area-inset-bottom))]">
         <Routes>
-          <Route path="/" element={<DebtsPage />} />
+          <Route path="/" element={<TodayPage />} />
+          <Route path="/money" element={<MoneyPage />} />
+          <Route path="/shop" element={<ShopPage />} />
+          <Route path="/claude" element={<ClaudePage />} />
           <Route path="/debts/archive" element={<DebtArchivePage />} />
           <Route path="/debts/:id" element={<DebtPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/plan" element={<PlanPage />} />
-          <Route path="/finance" element={<FinancePage />} />
+          <Route path="/finance" element={<Navigate to="/money?tab=spend" replace />} />
           <Route path="/finance/tx/:id" element={<TxPage />} />
           <Route path="/finance/accounts" element={<AccountsPage />} />
           <Route path="/finance/accounts/:id" element={<AccountPage />} />
@@ -101,14 +104,14 @@ export default function App() {
           <Route path="/finance/goals/:id" element={<GoalPage />} />
           <Route path="/finance/analytics" element={<AnalyticsPage />} />
           <Route path="/finance/import" element={<ImportPage />} />
-          <Route path="/food" element={<FoodPage />} />
-          <Route path="/food/pantry" element={<PantryPage />} />
+          <Route path="/food" element={<Navigate to="/shop" replace />} />
+          <Route path="/food/pantry" element={<Navigate to="/shop?tab=home" replace />} />
           <Route path="/food/pantry/:id" element={<PantryItemPage />} />
-          <Route path="/food/list" element={<ListPage />} />
+          <Route path="/food/list" element={<Navigate to="/shop" replace />} />
           <Route path="/food/menu" element={<MenuPage />} />
           <Route path="/food/menu/:menuId/:day/:meal" element={<RecipePage />} />
           <Route path="/food/receipt" element={<ReceiptPage />} />
-          <Route path="/promos" element={<PromosPage />} />
+          <Route path="/promos" element={<Navigate to="/shop?tab=promos" replace />} />
           <Route path="/promos/add" element={<PromoAddPage />} />
           <Route path="/promos/basic/:key" element={<PromoBasicPage />} />
           <Route path="/more" element={<SettingsPage />} />

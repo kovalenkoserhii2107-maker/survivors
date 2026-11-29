@@ -1,7 +1,4 @@
 import { Check } from 'lucide-react'
-import { useLiveDoc } from '../../lib/hooks'
-import { docRef } from '../../lib/paths'
-import type { Secrets } from '../../types/models'
 import { STORES } from '../../features/promos/data'
 import type { StoreId } from '../../features/promos/shared'
 
@@ -30,12 +27,6 @@ export function StoreTag({ store }: { store?: StoreId | null }) {
       {STORES[store].name}
     </span>
   )
-}
-
-/** Ключ Claude из защищённого документа семьи. */
-export function useClaudeKey() {
-  const secrets = useLiveDoc<Secrets>(docRef('private', 'secrets'))
-  return { key: secrets.data?.anthropicKey, loading: secrets.loading }
 }
 
 export const fmtQty = (qty: number, unit: string, locale: string) =>

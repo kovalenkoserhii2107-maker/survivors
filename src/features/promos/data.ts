@@ -3,7 +3,8 @@ import { deleteDoc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { useLiveCollection } from '../../lib/hooks'
 import { docRef } from '../../lib/paths'
 import type { Promo } from '../../types/models'
-import { BASICS, fixLatin, parseAmount, promoCategory, type PromoCategory, type StoreId } from './shared'
+import { BASICS, norm, parseAmount, promoCategory, type PromoCategory, type StoreId } from './shared'
+export { norm }
 
 /** Товар со скидкой (короткие ключи — как в public/data/promos.json) */
 export interface PromoItem {
@@ -123,13 +124,6 @@ export function usePromos() {
 
 /* ───────────── Поиск ───────────── */
 
-/** Нормализация для поиска по-русски и по-украински: «сыр» найдёт «сир», «яйца» — «яйця». */
-export function norm(s: string) {
-  return fixLatin(s.toLowerCase())
-    .replace(/[іїиы]/g, 'и')
-    .replace(/[єэё]/g, 'е')
-    .replace(/['’ʼ`«»"]/g, '')
-}
 
 export function matchQuery(query: string) {
   const words = norm(query)

@@ -4,7 +4,7 @@ import { Minus, Plus, ShoppingCart } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { formatDay } from '../../lib/format'
 import { useConfirm } from '../../components/ActionSheet'
-import { ActionRow, Button, Group, NumberField, Page, Row, SelectField, TextField } from '../../components/ui'
+import { ActionRow, Button, Frame, Group, NumberField, Page, Row, SelectField, TextField } from '../../components/ui'
 import { useFamily } from '../../features/finance/ui'
 import { usePromos } from '../../features/promos/data'
 import {
@@ -30,7 +30,7 @@ import { fmtQty } from './common'
 /** Шаг кнопок −/+: штуки по 1, кг/л по 0,1, граммы/мл по 100. */
 const stepOf = (unit: string) => (unit === 'кг' || unit === 'л' ? 0.1 : unit === 'г' || unit === 'мл' ? 100 : 1)
 
-export function PantryPage() {
+export function PantryPage({ embedded }: { embedded?: boolean } = {}) {
   const { t, fmt, locale } = useI18n()
   const navigate = useNavigate()
   const f = useFoodData()
@@ -68,9 +68,10 @@ export function PantryPage() {
   }
 
   return (
-    <Page
+    <Frame
+      embedded={embedded}
       title={t.food.pantry}
-      back={{ to: '/food', label: t.food.title }}
+      back={{ to: '/shop?tab=home', label: t.nav.shop }}
       action={
         <button type="button" aria-label={t.food.addProduct} onClick={() => navigate('/food/pantry/new')} className="mb-1 grid size-[34px] place-items-center rounded-full bg-blue/15 text-blue active:opacity-60">
           <Plus size={22} strokeWidth={2.5} />
@@ -78,7 +79,7 @@ export function PantryPage() {
       }
     >
       {f.pantry.length === 0 && !f.loading && (
-        <Group footer={t.food.pantryHint}>
+        <Group>
           <ActionRow icon={<Plus size={20} />} onClick={() => navigate('/food/pantry/new')}>
             {t.food.addProduct}
           </ActionRow>
@@ -128,7 +129,7 @@ export function PantryPage() {
           </Group>
         )
       })}
-    </Page>
+    </Frame>
   )
 }
 
@@ -190,7 +191,7 @@ function PantryForm({ item }: { item?: WithId<PantryItem> }) {
     setBusy(true)
     try {
       await savePantry(item?.id ?? null, { name: name.trim(), qty, unit, minQty, location: loc, expiresAt: expiresAt || undefined }, myName)
-      navigate('/food/pantry')
+      navigate('/shop?tab=home')
     } finally {
       setBusy(false)
     }
@@ -200,12 +201,12 @@ function PantryForm({ item }: { item?: WithId<PantryItem> }) {
     if (!item) return
     if (await confirm({ message: item.name, confirmLabel: t.food.deleteProduct, destructive: true })) {
       await deletePantry(item.id)
-      navigate('/food/pantry')
+      navigate('/shop?tab=home')
     }
   }
 
   return (
-    <Page title={item ? item.name : t.food.addProduct} back={{ to: '/food/pantry', label: t.food.pantry }}>
+    <Page title={item ? item.name : t.food.addProduct} back={{ to: '/shop?tab=home', label: t.food.pantry }}>
       <Group>
         <TextField label={t.food.product} value={name} onChange={setName} placeholder={t.food.productPh} suggestions={item ? undefined : names} />
         <NumberField label={t.food.qty} value={qty} onChange={setQty} placeholder="0" />

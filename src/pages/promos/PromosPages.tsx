@@ -1,17 +1,13 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Camera, Check, ChevronRight, Plus, Search, X } from 'lucide-react'
+import { Check, Plus, Search, X } from 'lucide-react'
 import { useAuth } from '../../auth/AuthProvider'
 import { useI18n } from '../../i18n'
-import { useLiveDoc } from '../../lib/hooks'
-import { docRef } from '../../lib/paths'
 import { formatDay, formatMoney } from '../../lib/format'
-import type { Secrets } from '../../types/models'
 import { useConfirm } from '../../components/ActionSheet'
-import { ActionRow, Button, FieldRow, Group, NumberField, Page, Row, Segmented, SelectField, TextField } from '../../components/ui'
+import { ActionRow, Button, FieldRow, Frame, Group, NumberField, Page, Row, Segmented, SelectField, TextField } from '../../components/ui'
 import {
   BASIC_KEYS,
-  CATEGORY_ORDER,
   STORES,
   STORE_IDS,
   basicBest,
@@ -27,10 +23,8 @@ import {
   type SortKey,
 } from '../../features/promos/data'
 import type { PromoCategory, StoreId } from '../../features/promos/shared'
-import { RefusedError, recognizePromos, type RecognizedItem } from '../../features/promos/ai'
 
 const PAGE = 40
-const ymdToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' }).format(new Date())
 
 /* ───────────── Мелкие элементы ───────────── */
 
@@ -175,13 +169,13 @@ function PromoList({ items, header, footer, empty }: { items: PromoItem[]; heade
 
 /* ───────────── Главный экран «Акции» ───────────── */
 
-export function PromosPage() {
+export function PromosPage({ embedded }: { embedded?: boolean } = {}) {
   const { t, fmt, locale } = useI18n()
   const navigate = useNavigate()
   const { loading, error, file, items } = usePromos()
   const [query, setQuery] = useState('')
   const [store, setStore] = useState<StoreId | 'all'>('all')
-  const [cat, setCat] = useState<PromoCategory | 'all'>('all')
+  const cat: PromoCategory | 'all' = 'all'
   const [sort, setSort] = useState<SortKey>('discount')
 
   const searching = query.trim().length > 0
@@ -190,12 +184,6 @@ export function PromosPage() {
     const list = items.filter((x) => (store === 'all' || x.s === store) && (cat === 'all' || x.c === cat) && m(x.t))
     return sortItems(list, sort)
   }, [items, query, store, cat, sort])
-
-  const counts = useMemo(() => {
-    const c: Record<string, number> = {}
-    for (const x of items) c[x.c] = (c[x.c] ?? 0) + 1
-    return c
-  }, [items])
 
   const updated = file?.updatedAt ? fmt(t.promos.updated, { when: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(file.updatedAt)) }) : null
   const problems = file
@@ -207,7 +195,8 @@ export function PromosPage() {
   const basics = useMemo(() => BASIC_KEYS.map((k) => ({ k, best: basicBest(k, items) })).filter((b) => Object.keys(b.best).length), [items])
 
   return (
-    <Page
+    <Frame
+      embedded={embedded}
       title={t.promos.title}
       action={
         <button type="button" aria-label={t.promos.add} onClick={() => navigate('/promos/add')} className="mb-1.5 grid size-[30px] place-items-center rounded-full bg-blue/15 text-blue active:opacity-50">
@@ -215,7 +204,7 @@ export function PromosPage() {
         </button>
       }
     >
-      <div className="-mt-3 flex flex-col gap-3">
+      <div className={`${embedded ? '' : '-mt-3 '}flex flex-col gap-3`}>
         <SearchBar
           value={query}
           onChange={(v) => {
@@ -231,23 +220,20 @@ export function PromosPage() {
           onChange={setStore}
           options={[{ value: 'all' as const, label: t.promos.all }, ...STORE_IDS.map((s) => ({ value: s, label: STORES[s].name }))]}
         />
-        <Chips
-          value={cat}
-          onChange={setCat}
-          options={[{ value: 'all' as const, label: t.promos.all }, ...CATEGORY_ORDER.filter((c) => counts[c]).map((c) => ({ value: c, label: t.promos.cats[c] }))]}
-        />
-        <p className="px-1 text-[13px] leading-[18px] text-muted">
-          {loading ? t.common.loading : error ? fmt(t.promos.loadError, { error }) : updated ?? t.promos.neverLoaded}
-          {problems.map((p) => (
-            <span key={p} className="block text-orange">
-              {p}
-            </span>
-          ))}
-        </p>
+        {(loading || error || problems.length > 0) && (
+          <p className="px-1 text-[13px] leading-[18px] text-muted">
+            {loading ? t.common.loading : error ? fmt(t.promos.loadError, { error }) : null}
+            {problems.map((p) => (
+              <span key={p} className="block text-orange">
+                {p}
+              </span>
+            ))}
+          </p>
+        )}
       </div>
 
       {!searching && cat === 'all' && basics.length > 0 && (
-        <Group header={t.promos.basics} footer={t.promos.basicsHint}>
+        <Group header={t.promos.basics} footer={updated ?? undefined}>
           {basics.map(({ k, best }) => {
             const entries = Object.entries(best) as [StoreId, { v: number; x: PromoItem }][]
             const top = entries.sort((a, b) => a[1].v - b[1].v)[0]
@@ -291,7 +277,7 @@ export function PromosPage() {
           />
         </div>
       )}
-    </Page>
+    </Frame>
   )
 }
 
@@ -370,7 +356,7 @@ export function PromoBasicPage() {
   }, [history, key])
 
   return (
-    <Page title={name} back={{ to: '/promos', label: t.promos.title }}>
+    <Page title={name} back={{ to: '/shop?tab=promos', label: t.nav.shop }}>
       <Group header={t.promos.basics.split(' — ')[1] ?? ''}>
         {STORE_IDS.map((s) => {
           const b = best[s]
@@ -429,29 +415,16 @@ type StoreChoice = StoreId | 'other'
 
 export function PromoAddPage() {
   const { t, fmt } = useI18n()
-  const [mode, setMode] = useState<'manual' | 'ai'>('manual')
   const [done, setDone] = useState<string | null>(null)
   return (
-    <Page title={t.promos.add} back={{ to: '/promos', label: t.promos.title }}>
-      <div className="-mt-2">
-        <Segmented
-          value={mode}
-          onChange={(m) => {
-            setMode(m)
-            setDone(null)
-          }}
-          options={[
-            { value: 'ai', label: t.promos.addAi },
-            { value: 'manual', label: t.promos.addManual },
-          ]}
-        />
-      </div>
+    <Page title={t.promos.add} back={{ to: '/shop?tab=promos', label: t.nav.shop }}>
+      <p className="-mt-3 px-1 text-[15px] text-muted">{t.promos.addViaClaude}</p>
       {done && (
         <p className="-my-4 flex items-center gap-1.5 px-1 text-[15px] text-green">
           <Check size={18} strokeWidth={3} /> {done}
         </p>
       )}
-      {mode === 'manual' ? <ManualForm onSaved={() => setDone(fmt(t.promos.added, { n: 1 }))} /> : <AiForm onSaved={(n) => setDone(fmt(t.promos.added, { n }))} />}
+      <ManualForm onSaved={() => setDone(fmt(t.promos.added, { n: 1 }))} />
     </Page>
   )
 }
@@ -530,152 +503,3 @@ function ManualForm({ onSaved }: { onSaved: () => void }) {
     </>
   )
 }
-
-function AiForm({ onSaved }: { onSaved: (n: number) => void }) {
-  const { t, fmt, locale } = useI18n()
-  const who = useWho()
-  const secrets = useLiveDoc<Secrets>(docRef('private', 'secrets'))
-  const key = secrets.data?.anthropicKey
-  const inputRef = useRef<HTMLInputElement>(null)
-  const [file, setFile] = useState<File | null>(null)
-  const [store, setStore] = useState<StoreChoice>('atb')
-  const [other, setOther] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-  const [found, setFound] = useState<(RecognizedItem & { on: boolean })[] | null>(null)
-
-  const run = async () => {
-    if (!file || !key) return
-    if (file.size > 30 * 1024 * 1024) return setErr(t.promos.aiTooBig)
-    setBusy(true)
-    setErr(null)
-    setFound(null)
-    try {
-      const items = await recognizePromos(file, key, ymdToday())
-      setFound(items.filter((x) => x.price > 0).map((x) => ({ ...x, on: true })))
-    } catch (e) {
-      setErr(e instanceof RefusedError ? t.promos.aiRefused : (e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const knownStore = (s: string | null): string | null => {
-    if (!s) return null
-    const n = s.toLowerCase()
-    if (/атб|atb/.test(n)) return 'atb'
-    if (/сільпо|сильпо|silpo/.test(n)) return 'silpo'
-    if (/аврора|avrora/.test(n)) return 'avrora'
-    return s
-  }
-
-  const add = async () => {
-    if (!found) return
-    const chosen = found.filter((x) => x.on)
-    const fallbackStore = store === 'other' ? other.trim() || '—' : store
-    setBusy(true)
-    try {
-      await Promise.all(
-        chosen.map((x) =>
-          savePromo({
-            store: knownStore(x.store) ?? fallbackStore,
-            title: x.title,
-            price: x.price,
-            oldPrice: x.oldPrice ?? undefined,
-            unit: x.perKg ? 'кг' : undefined,
-            validTo: x.validTo && /^\d{4}-\d{2}-\d{2}$/.test(x.validTo) ? x.validTo : undefined,
-            source: 'ai_photo',
-            addedBy: who,
-          }),
-        ),
-      )
-      setFound(null)
-      setFile(null)
-      onSaved(chosen.length)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (!secrets.loading && !key) {
-    return (
-      <Group>
-        <Row title={<span className="text-orange">{t.promos.aiNoKey}</span>} />
-      </Group>
-    )
-  }
-
-  const onCount = found?.filter((x) => x.on).length ?? 0
-
-  return (
-    <>
-      <Group footer={t.promos.aiHint}>
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/*,application/pdf"
-          className="hidden"
-          onChange={(e) => {
-            setFile(e.target.files?.[0] ?? null)
-            setFound(null)
-            setErr(null)
-            e.target.value = ''
-          }}
-        />
-        <ActionRow icon={<Camera size={20} />} onClick={() => inputRef.current?.click()}>
-          <span className="min-w-0 flex-1 truncate">{file ? file.name : t.promos.aiPick}</span>
-          {file && <ChevronRight size={18} className="text-faint" />}
-        </ActionRow>
-        <StorePicker value={store} onChange={setStore} other={other} onOther={setOther} />
-      </Group>
-
-      {!found && (
-        <Button onClick={run} disabled={!file || busy}>
-          {busy ? t.promos.aiBusy : t.promos.aiRun}
-        </Button>
-      )}
-      {err && <p className="-mt-4 px-1 text-[15px] text-red">{err}</p>}
-
-      {found && (
-        <>
-          <Group header={found.length ? fmt(t.promos.aiFound, { n: found.length }) : undefined}>
-            {found.length === 0 && <Row title={<span className="text-muted">{t.promos.aiNone}</span>} />}
-            {found.map((x, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => setFound((f) => f!.map((y, j) => (j === i ? { ...y, on: !y.on } : y)))}
-                className="ios-row tap flex w-full items-center gap-3 pl-4 text-left"
-              >
-                <span className={`grid size-[22px] shrink-0 place-items-center rounded-full border-2 ${x.on ? 'border-green bg-green text-white' : 'border-faint'}`}>
-                  {x.on && <Check size={14} strokeWidth={3} />}
-                </span>
-                <span className="ios-row-inner flex min-h-11 min-w-0 flex-1 items-center gap-2 py-2 pr-4">
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] leading-5">{x.title}</span>
-                    <span className="text-[13px] text-muted">
-                      {[x.store, x.validTo && fmt(t.promos.until, { date: formatDay(x.validTo, locale) })].filter(Boolean).join(' · ')}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 flex-col items-end">
-                    <span className="tabular font-semibold">
-                      {formatMoney(x.price, locale, 'UAH', 2)}
-                      {x.perKg && <span className="text-[13px] font-normal text-muted">/кг</span>}
-                    </span>
-                    {x.oldPrice && <span className="tabular text-[13px] text-muted line-through">{formatMoney(x.oldPrice, locale, 'UAH', 2)}</span>}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </Group>
-          {found.length > 0 && (
-            <Button onClick={add} disabled={!onCount || busy}>
-              {fmt(t.promos.aiAdd, { n: onCount })}
-            </Button>
-          )}
-        </>
-      )}
-    </>
-  )
-}
-

@@ -91,7 +91,7 @@ export function DebtPage() {
   return (
     <Page
       title={isNew ? t.debt.newTitle : form.name || '…'}
-      back={{ to: '/', label: t.debts.title }}
+      back={{ to: '/money', label: t.nav.money }}
       right={
         (dirty || isNew) && (
           <button onClick={save} disabled={saving || !form.name.trim()} className="font-semibold disabled:opacity-40">

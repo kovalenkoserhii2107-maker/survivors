@@ -33,7 +33,7 @@ export function AccountsPage() {
   }
 
   return (
-    <Page title={t.accounts.title} back={{ to: '/finance', label: t.finance.title }}>
+    <Page title={t.accounts.title} back={{ to: '/money?tab=spend', label: t.nav.money }}>
       <Group footer={t.accounts.balanceHint}>
         <Row title={t.accounts.ownTotal} detail={<span className="font-semibold text-ink">{formatMoney(own, locale, 'UAH', 2)}</span>} />
       </Group>

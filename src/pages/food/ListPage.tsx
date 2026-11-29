@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Receipt, Refrigerator, Trash2 } from 'lucide-react'
+import { CalendarDays, Plus, Receipt, Refrigerator, Trash2 } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { formatMoney } from '../../lib/format'
 import { useConfirm } from '../../components/ActionSheet'
-import { ActionRow, Group, Page, Row } from '../../components/ui'
+import { ActionRow, Frame, Group, IconTile, Row } from '../../components/ui'
 import { useFamily } from '../../features/finance/ui'
 import { STORE_IDS, STORES, usePromos } from '../../features/promos/data'
 import type { StoreId } from '../../features/promos/shared'
@@ -35,7 +35,7 @@ function parseItem(text: string): { name: string; qty: number; unit: string } {
   return { name: name.trim(), qty: Number(qty.replace(',', '.')), unit: unit?.toLowerCase() ?? 'шт' }
 }
 
-export function ListPage() {
+export function ListPage({ embedded }: { embedded?: boolean } = {}) {
   const { t, fmt, locale } = useI18n()
   const navigate = useNavigate()
   const confirm = useConfirm()
@@ -47,6 +47,7 @@ export function ListPage() {
   const [editing, setEditing] = useState(false)
   const money = (v: number) => formatMoney(v, locale)
   const totals = itemTotals(items)
+  const todayMeals = f.menu?.days.find((d) => d.date === f.today)?.meals ?? []
 
   const groups = useMemo(() => {
     const by = new Map<StoreId | 'any', WithId<ShoppingItem>[]>()
@@ -108,9 +109,10 @@ export function ListPage() {
   const lowCount = low.length
 
   return (
-    <Page
+    <Frame
+      embedded={embedded}
       title={t.food.list}
-      back={{ to: '/food', label: t.food.title }}
+      back={{ to: '/shop', label: t.nav.shop }}
       right={
         items.length > 0 ? (
           <button type="button" onClick={() => setEditing((e) => !e)} className="active:opacity-50">
@@ -119,11 +121,28 @@ export function ListPage() {
         ) : undefined
       }
     >
+      {embedded && (
+        <Group>
+          <Row
+            icon={<IconTile Icon={CalendarDays} color="var(--orange)" />}
+            title={t.food.menu}
+            subtitle={todayMeals.length ? todayMeals.map((m) => m.title).join(', ') : f.menu ? undefined : t.food.menuNone}
+            chevron
+            onClick={() => navigate('/food/menu')}
+          />
+        </Group>
+      )}
+
       {items.length > 0 && (
-        <div className="-mt-3 flex flex-wrap gap-x-4 gap-y-1 px-1 text-[15px] text-muted">
+        <div className={`${embedded ? '-my-4' : '-mt-3'} flex flex-wrap items-baseline gap-x-4 gap-y-1 px-1 text-[15px] text-muted`}>
           <span>{fmt(t.food.listProgress, { done: totals.done, n: items.length })}</span>
           {totals.total > 0 && <span>≈ {money(totals.total)}</span>}
           {totals.savings > 0 && <span className="text-green">{fmt(t.food.savings, { sum: money(totals.savings) })}</span>}
+          {embedded && (
+            <button type="button" onClick={() => setEditing((e) => !e)} className="ml-auto text-blue active:opacity-50">
+              {editing ? t.food.done : t.food.edit}
+            </button>
+          )}
         </div>
       )}
 
@@ -143,7 +162,7 @@ export function ListPage() {
         </Group>
       ))}
 
-      <Group footer={items.length ? t.food.addHint : t.food.listHint}>
+      <Group>
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -170,7 +189,7 @@ export function ListPage() {
       </Group>
 
       {items.length > 0 && (
-        <Group footer={t.food.receiptHint}>
+        <Group>
           <ActionRow icon={<Receipt size={20} />} onClick={() => navigate(`/food/receipt?list=${f.activeList!.id}`)} disabled={!totals.done}>
             {t.food.toExpense}
           </ActionRow>
@@ -182,7 +201,7 @@ export function ListPage() {
         </Group>
       )}
       {loading && !items.length && <Row title={<span className="text-muted">…</span>} />}
-    </Page>
+    </Frame>
   )
 }
 

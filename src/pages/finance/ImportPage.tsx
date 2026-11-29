@@ -165,10 +165,10 @@ export function ImportPage() {
   }
 
   return (
-    <Page title={t.finance.import} back={{ to: '/finance', label: t.finance.title }}>
+    <Page title={t.finance.import} back={{ to: '/money?tab=spend', label: t.nav.money }}>
       {message && (
         <Group>
-          <Row icon={<IconTile Icon={Check} color="var(--green)" />} title={message} onClick={() => navigate('/finance')} chevron />
+          <Row icon={<IconTile Icon={Check} color="var(--green)" />} title={message} onClick={() => navigate('/money?tab=spend')} chevron />
         </Group>
       )}
 

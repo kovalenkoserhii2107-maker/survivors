@@ -9,5 +9,7 @@ dev-dist
 # личные данные никогда не коммитим
 seed/
 backup*.json
-.claude/
+.claude/*
+!.claude/skills/
+!.claude/settings.json
 public/_local/

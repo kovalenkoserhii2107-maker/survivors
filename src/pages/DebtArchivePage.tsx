@@ -25,7 +25,7 @@ export function DebtArchivePage() {
   const first = items[items.length - 1]?.date
 
   return (
-    <Page title={t.archive.title} back={{ to: '/', label: t.debts.title }}>
+    <Page title={t.archive.title} back={{ to: '/money', label: t.nav.money }}>
       <section className="rounded-2xl bg-surface p-4">
         <p className="flex items-center gap-1.5 text-[15px] font-semibold text-indigo">
           <Archive size={16} strokeWidth={2.5} /> {fmt(t.archive.count, { n: items.length })}

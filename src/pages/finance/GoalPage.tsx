@@ -50,7 +50,7 @@ export function GoalPage() {
   return (
     <Page
       title={isNew ? t.finance.newGoal : form.name || '…'}
-      back={{ to: '/finance', label: t.finance.title }}
+      back={{ to: '/money?tab=spend', label: t.nav.money }}
       right={(dirty || isNew) && <button onClick={save} disabled={!form.name.trim()} className="font-semibold disabled:opacity-40">{t.debt.done}</button>}
     >
       <Group>

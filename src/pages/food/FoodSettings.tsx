@@ -1,59 +1,19 @@
 import { useState } from 'react'
 import { deleteField } from 'firebase/firestore'
-import { useNavigate } from 'react-router-dom'
-import { CalendarDays, ListChecks, Receipt, Refrigerator } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { formatMoney } from '../../lib/format'
-import { Group, IconTile, NumberField, Page, Row, TextField } from '../../components/ui'
+import { Group, NumberField, Row, TextField } from '../../components/ui'
 import { saveSettings } from '../../features/debts/data'
-import { daysLeft, isLow, itemTotals, useFoodData, useListItems } from '../../features/food/data'
+import { useFoodData } from '../../features/food/data'
 
-/** Главный экран «Еда»: меню, список покупок, запасы, бюджет и настройки семьи. */
-export function FoodPage() {
-  const { t, fmt, locale } = useI18n()
-  const navigate = useNavigate()
+/** Настройки еды в «Ещё»: семья, предпочтения и недельный бюджет на продукты. */
+export function FoodSettings() {
   const f = useFoodData()
-  const list = useListItems(f.activeList?.id)
-  const money = (v: number) => formatMoney(v, locale)
-
-  const todayMeals = f.menu?.days.find((d) => d.date === f.today)?.meals ?? []
-  const low = f.pantry.filter(isLow).length
-  const expiring = f.pantry.filter((p) => {
-    const d = daysLeft(p.expiresAt, f.today)
-    return d != null && d <= 2 && p.qty > 0
-  }).length
-  const totals = itemTotals(list.items)
-
-  const menuSub = f.menu
-    ? todayMeals.length
-      ? `${t.food.today}: ${todayMeals.map((m) => m.title).join(', ')}`
-      : fmt(t.food.menuFrom, { n: f.menu.days.length })
-    : t.food.menuNone
-  const listSub = list.items.length
-    ? [fmt(t.food.listProgress, { done: totals.done, n: list.items.length }), totals.total ? `≈ ${money(totals.total)}` : ''].filter(Boolean).join(' · ')
-    : t.food.listEmpty
-  const pantrySub = f.pantry.length
-    ? [fmt(t.food.pantryCount, { n: f.pantry.length }), low ? fmt(t.food.lowCount, { n: low }) : '', expiring ? fmt(t.food.expiringCount, { n: expiring }) : ''].filter(Boolean).join(' · ')
-    : t.food.pantryEmpty
-
   return (
-    <Page title={t.food.title}>
-      <Group>
-        <Row icon={<IconTile Icon={CalendarDays} color="var(--orange)" />} title={t.food.menu} subtitle={menuSub} chevron onClick={() => navigate('/food/menu')} />
-        <Row icon={<IconTile Icon={ListChecks} color="var(--green)" />} title={t.food.list} subtitle={listSub} chevron onClick={() => navigate('/food/list')} />
-        <Row
-          icon={<IconTile Icon={Refrigerator} color="var(--blue)" />}
-          title={t.food.pantry}
-          subtitle={<span className={low || expiring ? 'text-orange' : undefined}>{pantrySub}</span>}
-          chevron
-          onClick={() => navigate('/food/pantry')}
-        />
-        <Row icon={<IconTile Icon={Receipt} color="var(--gray)" />} title={t.food.receipt} subtitle={t.food.receiptSub} chevron onClick={() => navigate('/food/receipt')} />
-      </Group>
-
-      <BudgetGroup f={f} />
+    <>
       <FamilyFoodGroup f={f} />
-    </Page>
+      <BudgetGroup f={f} />
+    </>
   )
 }
 

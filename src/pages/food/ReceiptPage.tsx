@@ -1,21 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { writeBatch } from 'firebase/firestore'
-import { Camera, Check, ChevronRight } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { getDb } from '../../lib/firebase'
 import { useLiveCollection } from '../../lib/hooks'
 import { formatMoney } from '../../lib/format'
-import { ActionRow, Button, Group, NumberField, Page, Row, SelectField, TextField } from '../../components/ui'
+import { Button, Group, NumberField, Page, Row, SelectField, TextField } from '../../components/ui'
 import type { Account, PantryLocation, Who } from '../../types/models'
 import { ymd, type WithId } from '../../features/debts/calc'
 import { useDebtsData } from '../../features/debts/data'
 import { addTransaction } from '../../features/finance/data'
 import { useFamily } from '../../features/finance/ui'
 import { STORES } from '../../features/promos/data'
-import { RefusedError, recognizeReceipt } from '../../features/food/ai'
 import { addToPantryBatch, finishListBatch, guessLocation, useFoodData, useListItems } from '../../features/food/data'
-import { CheckCircle, fmtQty, useClaudeKey } from './common'
+import { CheckCircle, fmtQty } from './common'
 
 interface Line {
   name: string
@@ -47,8 +46,6 @@ export function ReceiptPage() {
     [accountsLive.data],
   )
   const { myRole, whoLabel, myName } = useFamily()
-  const { key } = useClaudeKey()
-  const fileRef = useRef<HTMLInputElement>(null)
 
   const [lines, setLines] = useState<Line[] | null>(null)
   const [amount, setAmount] = useState<number>()
@@ -56,7 +53,6 @@ export function ReceiptPage() {
   const [date, setDate] = useState(ymd(new Date()))
   const [accountId, setAccountId] = useState<string>()
   const [who, setWho] = useState<Who>(myRole)
-  const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
@@ -84,23 +80,6 @@ export function ReceiptPage() {
   }, [accounts]) // eslint-disable-line
 
   useEffect(() => setWho(myRole), [myRole])
-
-  const recognize = async () => {
-    if (!file || !key) return
-    setBusy(true)
-    setErr(null)
-    try {
-      const r = await recognizeReceipt(file, key, ymd(new Date()))
-      setLines(r.items.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, price: i.price, location: i.location as PantryLocation, on: i.food })))
-      setAmount(r.total ?? (Math.round(r.items.reduce((a, i) => a + i.price, 0) * 100) / 100 || undefined))
-      if (r.store) setStore(r.store)
-      if (r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date)) setDate(r.date)
-    } catch (e) {
-      setErr(e instanceof RefusedError ? t.food.aiRefused : (e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const acc = accounts.find((a) => a.id === accountId)
   const toPantry = (lines ?? []).filter((l) => l.on)
@@ -133,43 +112,18 @@ export function ReceiptPage() {
 
   if (saved) {
     return (
-      <Page title={t.food.receipt} back={{ to: '/food', label: t.food.title }}>
+      <Page title={t.food.receipt} back={{ to: '/shop', label: t.nav.shop }}>
         <Group>
           <Row icon={<Check size={22} className="text-green" strokeWidth={3} />} title={fmt(t.food.receiptSaved, { sum: formatMoney(amount ?? 0, locale) })} subtitle={toPantry.length ? fmt(t.food.receiptPantry, { n: toPantry.length }) : undefined} />
         </Group>
-        <Button onClick={() => navigate('/food')}>{t.food.done}</Button>
+        <Button onClick={() => navigate('/shop')}>{t.food.done}</Button>
       </Page>
     )
   }
 
   return (
-    <Page title={t.food.receipt} back={{ to: listId ? '/food/list' : '/food', label: listId ? t.food.list : t.food.title }}>
-      {!listId && (
-        <>
-          <Group footer={key ? t.food.receiptAiHint : t.food.noKey}>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*,application/pdf"
-              className="hidden"
-              onChange={(e) => {
-                setFile(e.target.files?.[0] ?? null)
-                setErr(null)
-                e.target.value = ''
-              }}
-            />
-            <ActionRow icon={<Camera size={20} />} onClick={() => fileRef.current?.click()} disabled={!key}>
-              <span className="min-w-0 flex-1 truncate">{file ? file.name : t.food.receiptPick}</span>
-              {file && <ChevronRight size={18} className="text-faint" />}
-            </ActionRow>
-          </Group>
-          {file && (
-            <Button onClick={recognize} disabled={busy || !key} variant={lines ? 'tinted' : 'filled'}>
-              {busy && !lines ? t.food.recognizing : t.food.recognize}
-            </Button>
-          )}
-        </>
-      )}
+    <Page title={t.food.receipt} back={{ to: '/shop', label: t.nav.shop }}>
+      {!listId && <p className="-mt-3 px-1 text-[15px] text-muted">{t.food.receiptViaClaude}</p>}
 
       <Group footer={acc?.type === 'credit' ? <span className="text-orange">{t.food.creditWarn}</span> : undefined}>
         <NumberField label={t.food.receiptSum} value={amount} onChange={setAmount} suffix="₴" placeholder="0" />

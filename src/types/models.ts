@@ -199,7 +199,7 @@ export interface Transaction {
   debtId?: string
   /** хэш (дата + сумма + валюта + описание) для защиты от дублей при импорте */
   hash: string
-  source: 'manual' | `import:${string}` | 'mono_api'
+  source: 'manual' | `import:${string}` | 'mono_api' | 'claude'
   importBatchId?: string
   /** id операции в Monobank API */
   monoId?: string

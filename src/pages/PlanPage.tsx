@@ -44,7 +44,7 @@ export function PlanPage() {
   const closing = Object.entries(r.perDebt).sort(([, a], [, b]) => (a.closeMonth ?? '9999').localeCompare(b.closeMonth ?? '9999'))
 
   return (
-    <Page title={t.debts.plan} back={{ to: '/', label: t.debts.title }}>
+    <Page title={t.debts.plan} back={{ to: '/money', label: t.nav.money }}>
       <Group header={t.plan.strategy} footer={plan.strategy === 'avalanche' ? t.plan.avalancheHint : t.plan.snowballHint}>
         <div className="px-4 py-2.5">
           <Segmented<Strategy>

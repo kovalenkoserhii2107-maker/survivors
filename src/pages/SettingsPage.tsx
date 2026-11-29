@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { serverTimestamp, setDoc, type Timestamp } from 'firebase/firestore'
-import { Banknote, Bot, ClipboardPaste, Download, Gift, Landmark, Radio, Smartphone, Sparkles, Upload } from 'lucide-react'
+import { setDoc } from 'firebase/firestore'
+import { Banknote, ClipboardPaste, Download, Gift, Landmark, Smartphone, Upload } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { useI18n } from '../i18n'
 import { ActionRow, Group, IconTile, NumberField, Page, Row, Segmented, SelectField, TextField } from '../components/ui'
@@ -14,6 +14,7 @@ import { useLiveCollection } from '../lib/hooks'
 import { saveIncome, saveSettings } from '../features/debts/data'
 import { BUILD, applyUpdate, checkForUpdate, useUpdates, type UpdateStatus } from '../lib/updates'
 import { setMemberRole } from '../features/finance/ui'
+import { FoodSettings } from './food/FoodSettings'
 import type { AppSettings, Currency, Household, IncomeSource, Member, Secrets } from '../types/models'
 
 export function SettingsPage() {
@@ -33,7 +34,7 @@ export function SettingsPage() {
         </div>
       </Group>
 
-      <SyncGroup />
+      <FoodSettings />
       <KeysGroup />
       <BackupGroup />
 
@@ -122,33 +123,7 @@ function OwnCardsGroup() {
   )
 }
 
-/** Тест синхронизации: один телефон пишет — второй видит сразу. */
-function SyncGroup() {
-  const { t, locale } = useI18n()
-  const { user } = useAuth()
-  const ping = useLiveDoc<{ at: Timestamp | null; by: string }>(docRef('meta', 'ping'))
-
-  const send = () => {
-    // не ждём ответа сервера: офлайн запись уйдёт позже
-    setDoc(docRef('meta', 'ping'), { at: serverTimestamp(), by: user?.displayName ?? user?.email ?? '?' }).catch((e) =>
-      alert(`${t.common.error}: ${(e as Error).message}`),
-    )
-  }
-
-  const at = ping.data?.at?.toDate()
-  const last = ping.data ? (at ? formatDateTime(at, locale) : `… ${t.settings.syncPending}`) : t.settings.syncNever
-
-  return (
-    <Group header={t.settings.sync} footer={t.settings.syncHint}>
-      <Row icon={<IconTile Icon={Radio} color="var(--green)" />} title={t.settings.syncLast} subtitle={ping.data ? `${last} · ${ping.data.by}` : last} />
-      <ActionRow onClick={send}>{t.settings.syncSend}</ActionRow>
-    </Group>
-  )
-}
-
-const KEY_FIELDS: { key: keyof Secrets; labelKey: 'keyAnthropic' | 'keyGemini' | 'keyMonobank'; Icon: typeof Bot; color: string }[] = [
-  { key: 'anthropicKey', labelKey: 'keyAnthropic', Icon: Bot, color: '#D97757' },
-  { key: 'geminiKey', labelKey: 'keyGemini', Icon: Sparkles, color: 'var(--blue)' },
+const KEY_FIELDS: { key: keyof Secrets; labelKey: 'keyMonobank'; Icon: typeof Landmark; color: string }[] = [
   { key: 'monobankToken', labelKey: 'keyMonobank', Icon: Landmark, color: 'var(--teal)' },
 ]
 
