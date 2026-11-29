@@ -333,9 +333,17 @@ export interface MenuShoppingItem {
   oldPrice?: number | null
   promoId?: string | null
   location?: PantryLocation
+  /** уже есть дома — покупать не нужно (отмечают при утверждении меню) */
+  have?: boolean
+  /** для каких блюд нужен продукт */
+  for?: string[]
 }
 
 export interface Menu {
+  /** draft — ждёт утверждения (отметить, что есть дома); approved — утверждено, список покупок составлен. Без поля — старые меню, считаются утверждёнными. */
+  status?: 'draft' | 'approved'
+  approvedBy?: string
+  approvedAt?: Timestamp
   startDate: ISODate
   days: { date: ISODate; meals: MenuMeal[] }[]
   budget: number

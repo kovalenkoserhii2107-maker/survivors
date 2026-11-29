@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { Check, ListChecks, Sparkles } from 'lucide-react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Check, ChevronDown, ListChecks, Sparkles } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { formatDay, formatMoney } from '../../lib/format'
 import { useConfirm } from '../../components/ActionSheet'
 import { ActionRow, Button, Group, Page, Row } from '../../components/ui'
 import { useFamily } from '../../features/finance/ui'
 import { CLAUDE_URL } from '../../features/claude/data'
-import { deleteMenu, findPantry, menuToList, setCooked, useFoodData, useListItems } from '../../features/food/data'
-import type { MenuMeal } from '../../types/models'
+import { approveMenu, deleteMenu, findPantry, haveAtHome, menuToList, setCooked, setMenuItemHave, useFoodData, useListItems } from '../../features/food/data'
+import type { Menu, MenuMeal } from '../../types/models'
+import type { WithId } from '../../features/debts/calc'
 import { CheckCircle, StoreTag, fmtQty } from './common'
 
 const MEAL_ORDER = ['breakfast', 'lunch', 'dinner', 'snack'] as const
@@ -22,10 +23,12 @@ export function MenuPage() {
   const { myName } = useFamily()
   const [creating, setCreating] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [params] = useSearchParams()
   const money = (v: number) => formatMoney(v, locale)
   const menu = f.menu
 
   if (f.loading) return <Page title={t.food.menu} back={{ to: '/shop', label: t.nav.shop }}>{null}</Page>
+  if (f.draft && !creating && params.get('current') !== '1') return <MenuApprove draft={f.draft} hasCurrent={Boolean(menu)} />
   if (!menu || creating) return <MenuAsk onCancel={menu ? () => setCreating(false) : undefined} />
 
   const toList = async () => {
@@ -42,7 +45,7 @@ export function MenuPage() {
     if (await confirm({ message: t.food.deleteMenuQ, confirmLabel: t.food.deleteMenu, destructive: true })) await deleteMenu(menu.id)
   }
 
-  const shoppingCount = menu.shopping?.length ?? 0
+  const shoppingCount = menu.shopping?.filter((x) => !x.have).length ?? 0
 
   return (
     <Page title={t.food.menu} back={{ to: '/shop', label: t.nav.shop }}>
@@ -51,7 +54,7 @@ export function MenuPage() {
         {menu.listId ? (
           <Row icon={<ListChecks size={22} className="text-green" />} title={t.food.listBuilt} chevron onClick={() => navigate('/shop')} />
         ) : (
-          shoppingCount > 0 && (
+          shoppingCount > 0 && menu.status !== 'approved' && (
             <ActionRow icon={<ListChecks size={20} />} onClick={toList} disabled={busy}>
               {fmt(t.food.buildList, { n: shoppingCount })}
             </ActionRow>
@@ -102,6 +105,131 @@ function MealRow({ m, onOpen, onCooked }: { m: MenuMeal; onOpen: () => void; onC
         </span>
       </span>
     </div>
+  )
+}
+
+/** Утверждение меню: блюда для просмотра, продукты — отметить «есть дома», остальное уйдёт в список покупок. */
+function MenuApprove({ draft, hasCurrent }: { draft: WithId<Menu>; hasCurrent: boolean }) {
+  const { t, fmt, locale } = useI18n()
+  const navigate = useNavigate()
+  const confirm = useConfirm()
+  const f = useFoodData()
+  const list = useListItems(f.activeList?.id)
+  const { myName } = useFamily()
+  const [openDay, setOpenDay] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const money = (v: number) => formatMoney(v, locale)
+  const shopping = draft.shopping ?? []
+  const need = shopping.filter((x) => !x.have)
+  const cost = need.reduce((a, x) => a + (x.price ?? 0), 0)
+
+  const approve = async () => {
+    setBusy(true)
+    try {
+      await approveMenu(draft, f.activeList, list.items, t.food.list, myName)
+      navigate('/shop')
+    } catch (e) {
+      alert((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const reject = async () => {
+    if (await confirm({ message: t.food.rejectQ, confirmLabel: t.food.reject, destructive: true })) await deleteMenu(draft.id)
+  }
+
+  return (
+    <Page title={t.food.approveTitle} back={{ to: '/shop', label: t.nav.shop }}>
+      <section className="flex flex-col gap-3 rounded-[22px] bg-surface p-4">
+        <span className="flex items-center gap-2 text-[15px] font-semibold text-orange">
+          <span className="size-2.5 rounded-full bg-orange" /> {t.food.waiting}
+        </span>
+        <p className="text-[15px] leading-5 text-muted">{fmt(t.food.approveHint, { from: formatDay(draft.startDate, locale), n: draft.days.length })}</p>
+        <div className="grid grid-cols-3 gap-2 border-t border-line pt-3">
+          <div>
+            <p className="text-[12px] text-muted">{t.food.toBuy}</p>
+            <p className="tabular text-[18px] font-bold">{need.length}</p>
+          </div>
+          <div>
+            <p className="text-[12px] text-muted">{t.food.atHome}</p>
+            <p className="tabular text-[18px] font-bold text-green">{shopping.length - need.length}</p>
+          </div>
+          <div>
+            <p className="text-[12px] text-muted">{t.food.approxCost}</p>
+            <p className={`tabular text-[18px] font-bold ${draft.budget && cost > draft.budget ? 'text-red' : ''}`}>{cost ? money(cost) : '—'}</p>
+          </div>
+        </div>
+      </section>
+
+      <Group header={t.food.dishes} footer={draft.notes}>
+        {draft.days.map((d, di) => (
+          <div key={d.date}>
+            <Row
+              title={<span className="font-semibold">{formatDay(d.date, locale, true)}</span>}
+              subtitle={d.meals.map((m) => m.title).join(' · ')}
+              detail={<ChevronDown size={18} className={`text-faint transition-transform ${openDay === di ? 'rotate-180' : ''}`} />}
+              onClick={() => setOpenDay(openDay === di ? null : di)}
+            />
+            {openDay === di &&
+              [...d.meals.entries()]
+                .sort(([, a], [, b]) => MEAL_ORDER.indexOf(a.type) - MEAL_ORDER.indexOf(b.type))
+                .map(([mi, m]) => (
+                  <Row
+                    key={mi}
+                    title={<span className="pl-3">{m.title}</span>}
+                    subtitle={<span className="pl-3 text-[13px]">{[t.food.meal[m.type], m.leftover ? t.food.leftover : '', m.recipe?.timeMin ? fmt(t.food.minutes, { n: m.recipe.timeMin }) : ''].filter(Boolean).join(' · ')}</span>}
+                    chevron={!m.leftover}
+                    onClick={m.leftover ? undefined : () => navigate(`/food/menu/${draft.id}/${di}/${mi}`)}
+                  />
+                ))}
+          </div>
+        ))}
+      </Group>
+
+      <Group header={t.food.productsHeader} footer={t.food.productsFooter}>
+        {shopping.length === 0 && <Row title={<span className="text-muted">{t.food.noProducts}</span>} />}
+        {shopping.map((x, i) => {
+          const home = haveAtHome(x, f.pantry).pantry
+          const sub = [fmtQty(x.qty, x.unit, locale), home ? fmt(t.food.homeQty, { qty: fmtQty(home.qty, home.unit, locale) }) : '', x.for?.length ? fmt(t.food.forDishes, { list: x.for.join(', ') }) : '']
+            .filter(Boolean)
+            .join(' · ')
+          return (
+            <Row key={`${x.name}-${i}`} onClick={() => setMenuItemHave(draft.id, i, !x.have).catch((e) => alert(e.message))}>
+              <span className="min-w-0 flex-1">
+                <span className={`block leading-[22px] ${x.have ? 'text-muted line-through' : 'font-semibold'}`}>{x.name}</span>
+                <span className="block text-[13px] leading-[18px] text-muted">{sub}</span>
+              </span>
+              {!x.have && x.price ? <span className="tabular shrink-0 text-[14px] text-muted">{money(x.price)}</span> : null}
+              <span
+                className={`flex h-8 w-[88px] shrink-0 items-center justify-center gap-1 rounded-full text-[13px] font-bold ${x.have ? 'bg-green text-white' : 'border-[1.5px] border-line text-ink'}`}
+              >
+                {x.have ? (
+                  <>
+                    <Check size={14} strokeWidth={3} /> {t.food.haveBtn}
+                  </>
+                ) : (
+                  t.food.buyBtn
+                )}
+              </span>
+            </Row>
+          )
+        })}
+      </Group>
+
+      <Button onClick={approve} disabled={busy}>
+        <Check size={20} strokeWidth={3} /> {need.length ? fmt(t.food.approveBtn, { n: need.length }) : t.food.approveBtnNone}
+      </Button>
+
+      <Group>
+        <a href={CLAUDE_URL} target="_blank" rel="noreferrer" className="block">
+          <Row icon={<Sparkles size={20} className="text-orange" />} title={t.food.changeViaClaude} chevron />
+        </a>
+        {hasCurrent && <Row icon={<ListChecks size={20} className="text-blue" />} title={t.food.currentMenu} chevron onClick={() => navigate('/food/menu?current=1')} />}
+        <ActionRow tone="red" onClick={reject}>
+          {t.food.reject}
+        </ActionRow>
+      </Group>
+    </Page>
   )
 }
 

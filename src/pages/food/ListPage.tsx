@@ -126,7 +126,15 @@ export function ListPage({ embedded }: { embedded?: boolean } = {}) {
           <Row
             icon={<IconTile Icon={CalendarDays} color="var(--orange)" />}
             title={t.food.menu}
-            subtitle={todayMeals.length ? todayMeals.map((m) => m.title).join(', ') : f.menu ? undefined : t.food.menuNone}
+            subtitle={
+              f.draft ? (
+                <span className="font-semibold text-orange">{t.food.draftPending}</span>
+              ) : todayMeals.length ? (
+                todayMeals.map((m) => m.title).join(', ')
+              ) : f.menu ? undefined : (
+                t.food.menuNone
+              )
+            }
             chevron
             onClick={() => navigate('/food/menu')}
           />

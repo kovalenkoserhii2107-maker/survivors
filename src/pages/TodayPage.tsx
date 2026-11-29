@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ChevronDown, Plus } from 'lucide-react'
+import { ChevronDown, ChevronRight, Plus, Utensils } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { useI18n } from '../i18n'
 import { Button, Group, Page, Row } from '../components/ui'
 import { formatDay, formatMoney, formatMonth } from '../lib/format'
 import { useLiveCollection } from '../lib/hooks'
 import { where } from 'firebase/firestore'
-import type { Account, Transaction } from '../types/models'
+import type { Account, Menu, Transaction } from '../types/models'
 import { dueDateIn, nextIncome, parseYmd, spendToday, ymd, type WithId } from '../features/debts/calc'
 import { setCashNow, useMonthlySnapshot } from '../features/debts/data'
 import { PaymentRow, useDebtsModel, useWarningText } from '../features/debts/model'
@@ -23,6 +23,8 @@ export function TodayPage() {
   const warningText = useWarningText(debts, today)
   const accountsLive = useLiveCollection<Account>('accounts')
   const accounts = useMemo(() => (accountsLive.data as WithId<Account>[]).filter((a) => !a.archived), [accountsLive.data])
+  const menus = useLiveCollection<Menu>('menus', [where('status', '==', 'draft')], 'draft')
+  const draftMenu = menus.data.find((x) => (x.days.at(-1)?.date ?? x.startDate) >= today)
   const [adding, setAdding] = useState(false)
   const [showAlerts, setShowAlerts] = useState(false)
   const money = (v: number) => formatMoney(v, locale)
@@ -118,6 +120,14 @@ export function TodayPage() {
               </button>
             ))}
         </div>
+      )}
+
+      {draftMenu && (
+        <button type="button" onClick={() => navigate('/food/menu')} className="-mt-2 flex items-center gap-3 rounded-[18px] bg-surface px-4 py-3.5 text-left active:opacity-70">
+          <Utensils size={20} className="shrink-0 text-orange" />
+          <span className="flex-1 text-[15px] font-semibold">{t.food.draftPending}</span>
+          <ChevronRight size={18} className="text-faint" />
+        </button>
       )}
 
       <Group

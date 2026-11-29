@@ -72,6 +72,17 @@ export function findPantry(name: string, pantry: WithId<PantryItem>[]): WithId<P
   return exact ?? pantry.find((p) => sameProduct(p.name, name))
 }
 
+/**
+ * Есть ли продукт дома в нужном количестве. Если единицы несравнимы (шт и г) — достаточно, что он вообще есть.
+ * Возвращает найденный запас, чтобы показать «дома: 2 кг».
+ */
+export function haveAtHome(item: { name: string; qty: number; unit: string }, pantry: WithId<PantryItem>[]): { enough: boolean; pantry?: WithId<PantryItem> } {
+  const p = findPantry(item.name, pantry)
+  if (!p || p.qty <= 0) return { enough: false, pantry: p }
+  const need = convert(item.qty, item.unit, p.unit)
+  return { enough: need == null || p.qty >= need * 0.9, pantry: p }
+}
+
 /** Сколько дней до конца срока (отрицательное — уже испортился). */
 export function daysLeft(expiresAt: string | undefined, today = ymd(new Date())): number | null {
   if (!expiresAt) return null

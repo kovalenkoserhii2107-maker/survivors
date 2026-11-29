@@ -59,11 +59,30 @@ const KIND_COLOR: Record<DebtKind, string> = {
   personal: 'var(--gray)',
 }
 
-/** Полоска: сколько ещё осталось (заполнено) из всего. */
-function Bar({ value, color, className = '' }: { value: number; color: string; className?: string }) {
+/**
+ * Полоска «сколько ещё осталось»: градиент от зелёного (почти закрыт) к красному (почти всё впереди).
+ * Градиент растянут на всю ширину дорожки, поэтому короткая полоска — зелёная, длинная доходит до красного.
+ */
+function Bar({ value, over, className = '' }: { value: number; over?: boolean; className?: string }) {
+  const v = Math.max(0.03, Math.min(1, value))
+  const pct = Math.round(Math.min(1, value) * 100)
   return (
-    <span className={`block h-2 overflow-hidden rounded-full bg-surface-2 ${className}`}>
-      <span className="block h-full rounded-full" style={{ width: `${Math.max(0.02, Math.min(1, value)) * 100}%`, background: color }} />
+    <span className={`flex items-center gap-2 ${className}`}>
+      <span className="block h-2.5 flex-1 overflow-hidden rounded-full bg-surface-2">
+        <span
+          className="block h-full rounded-full"
+          style={
+            over
+              ? { width: '100%', background: 'var(--red)' }
+              : {
+                  width: `${v * 100}%`,
+                  backgroundImage: 'linear-gradient(90deg, var(--green), #d9a521 50%, var(--orange) 72%, var(--red))',
+                  backgroundSize: `${100 / v}% 100%`,
+                }
+          }
+        />
+      </span>
+      <span className={`tabular w-9 shrink-0 text-right text-[12px] font-bold ${over || pct >= 75 ? 'text-red' : pct >= 40 ? 'text-orange' : 'text-green'}`}>{pct}%</span>
     </span>
   )
 }
@@ -98,7 +117,6 @@ function Debts() {
       const over = d.balance > d.limit
       return {
         value: d.balance / d.limit,
-        color: over ? 'var(--red)' : KIND_COLOR.credit_card,
         text: over
           ? fmt(t.money.overLimit, { sum: formatMoney(d.balance - d.limit, locale, d.currency) })
           : fmt(t.money.ofLimit, { pct: Math.round((d.balance / d.limit) * 100), limit: formatMoney(d.limit, locale, d.currency) }),
@@ -110,7 +128,6 @@ function Debts() {
       const left = Math.min(d.totalPayments, Math.ceil(d.balance / pay - 0.01))
       return {
         value: left / d.totalPayments,
-        color: KIND_COLOR.installment,
         text: fmt(t.money.paymentsLeft, { left, total: d.totalPayments, sum: formatMoney(pay, locale, d.currency) }),
         close: d.endDate ? fmt(t.money.closeBy, { month: formatMonth(d.endDate.slice(0, 7), locale) }) : closeText,
       }
@@ -119,7 +136,6 @@ function Debts() {
     const paid = start - uah(d)
     return {
       value: start > 0 ? uah(d) / start : 1,
-      color: KIND_COLOR[d.kind],
       text: paid > 0.5 ? fmt(t.money.paidSoFar, { sum: money(paid) }) : pay > 0 ? fmt(t.money.perMonth, { sum: formatMoney(pay, locale, d.currency) }) : t.money.noSchedule,
       close: closeText,
     }
@@ -192,9 +208,9 @@ function Debts() {
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-2">
                     <span className="truncate font-semibold">{d.name}</span>
-                    <span className={`tabular shrink-0 font-bold ${p.color === 'var(--red)' && d.limit && d.balance > d.limit ? 'text-red' : ''}`}>{formatMoney(d.balance, locale, d.currency)}</span>
+                    <span className={`tabular shrink-0 font-bold ${d.limit && d.balance > d.limit ? 'text-red' : ''}`}>{formatMoney(d.balance, locale, d.currency)}</span>
                   </span>
-                  <Bar value={p.value} color={p.color} className="my-2" />
+                  <Bar value={p.value} over={!!d.limit && d.balance > d.limit} className="my-2" />
                   <span className="flex justify-between gap-2 text-[13px] leading-[18px] text-muted">
                     <span className="truncate">{p.text}</span>
                     <span className="shrink-0">{p.close}</span>

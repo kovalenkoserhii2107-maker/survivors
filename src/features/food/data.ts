@@ -6,6 +6,7 @@ import {
   doc,
   increment,
   onSnapshot,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -40,8 +41,10 @@ export function useFoodData() {
   const sortedMenus = useMemo(() => [...menus.data].sort((a, b) => b.startDate.localeCompare(a.startDate) || (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)), [menus.data])
   const activeList = useMemo(() => [...lists.data].sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))[0], [lists.data])
 
-  // Меню, которое ещё идёт (последний день не прошёл)
-  const menu = sortedMenus.find((m) => (m.days.at(-1)?.date ?? m.startDate) >= today)
+  // Меню, которое ещё идёт (последний день не прошёл); черновик ждёт утверждения отдельно
+  const live = sortedMenus.filter((m) => (m.days.at(-1)?.date ?? m.startDate) >= today)
+  const menu = live.find((m) => m.status !== 'draft')
+  const draft = live.find((m) => m.status === 'draft')
 
   const s = settings.data
   const family = { adults: s?.family?.adults ?? 2, kids: s?.family?.kids ?? 1 }
@@ -55,6 +58,7 @@ export function useFoodData() {
     pantry: sortedPantry as WithId<PantryItem>[],
     menus: sortedMenus as WithId<Menu>[],
     menu: menu as WithId<Menu> | undefined,
+    draft: draft as WithId<Menu> | undefined,
     activeList: activeList as WithId<ShoppingList> | undefined,
     settings: s,
     family,
@@ -181,7 +185,7 @@ export const deleteMenu = (id: string) => deleteDoc(docRef('menus', id))
 /** Собрать список покупок из меню. */
 export async function menuToList(menu: WithId<Menu>, active: WithId<ShoppingList> | undefined, existing: ShoppingItem[], title: string, by: string) {
   const listId = await ensureList(active, title, menu.id)
-  const items = (menu.shopping ?? []).map((s: MenuShoppingItem) => ({
+  const items = (menu.shopping ?? []).filter((s) => !s.have).map((s: MenuShoppingItem) => ({
     name: s.name,
     qty: s.qty,
     unit: s.unit,
@@ -194,6 +198,25 @@ export async function menuToList(menu: WithId<Menu>, active: WithId<ShoppingList
   await addListItems(listId, items, existing.length, by)
   await updateDoc(docRef('menus', menu.id), { listId })
   return listId
+}
+
+/** Отметить продукт меню «есть дома» / «купить» (транзакция — чтобы муж и жена не перетёрли отметки друг друга). */
+export async function setMenuItemHave(menuId: string, index: number, have: boolean) {
+  const ref = docRef('menus', menuId)
+  await runTransaction(getDb(), async (tx) => {
+    const snap = await tx.get(ref)
+    const shopping = [...((snap.data() as Menu | undefined)?.shopping ?? [])]
+    if (!shopping[index]) return
+    shopping[index] = { ...shopping[index], have }
+    tx.update(ref, { shopping: JSON.parse(JSON.stringify(shopping)) })
+  })
+}
+
+/** Утвердить меню: недостающее — в список покупок, меню становится текущим. */
+export async function approveMenu(menu: WithId<Menu>, active: WithId<ShoppingList> | undefined, existing: ShoppingItem[], title: string, by: string) {
+  const need = (menu.shopping ?? []).filter((s) => !s.have)
+  const listId = need.length ? await menuToList(menu, active, existing, title, by) : undefined
+  await updateDoc(docRef('menus', menu.id), { status: 'approved', approvedBy: by, approvedAt: serverTimestamp(), ...(listId ? { listId } : {}) })
 }
 
 /**

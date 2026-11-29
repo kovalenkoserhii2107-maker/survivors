@@ -23,7 +23,7 @@ import type { Account, AppSettings, Budget, Debt, Household, Menu, PantryItem, P
 import { minPayment, paymentId, scheduleFor, toUah, ymd, type Rates } from '../../src/features/debts/calc'
 import { txHash, txIdFromHash } from '../../src/features/finance/calc'
 import { CATEGORIES, categorize } from '../../src/features/finance/categories'
-import { bestPromo, convert, findPantry, guessLocation, promoMatches, type PromoLite } from '../../src/features/food/pure'
+import { bestPromo, convert, findPantry, guessLocation, haveAtHome, promoMatches, sameProduct, type PromoLite } from '../../src/features/food/pure'
 import { STORE_NAMES, normStore } from './stores'
 import { importScreenshotRows, importStatementFile, type Env } from './statement'
 
@@ -179,6 +179,7 @@ type Op =
   | { type: 'pantry_use'; items: ItemIn[] }
   | { type: 'promo'; items: { store: string; title: string; price: number; oldPrice?: number; perKg?: boolean; validTo?: string }[] }
   | { type: 'menu'; menu: Menu; toShoppingList?: boolean }
+  | { type: 'menu_approve'; menuId?: string; have?: string[]; buy?: string[] }
   | { type: 'payment'; debtId: string; amount: number; date?: string; changeBalance?: boolean }
   | { type: 'account_balance'; accountId: string; balance: number; date?: string }
   | { type: 'set'; path: string; data: Record<string, unknown>; merge?: boolean }
@@ -254,7 +255,7 @@ async function opMoney(c: Ctx, op: Extract<Op, { type: 'expense' | 'income' }>, 
   c.lines.push(`${income ? 'Доход' : 'Расход'} ${money(op.amount, currency)} · ${op.description} · ${cat}${acc ? ` · ${acc.name}` : ''}${effect > 0 ? ` (долг «${debt!.name}» +${money(effect)})` : ''}`)
 }
 
-async function opShopping(c: Ctx, op: Extract<Op, { type: 'shopping' }>) {
+async function opShopping(c: Ctx, op: Extract<Op, { type: 'shopping' }>): Promise<string> {
   let list = await activeList()
   let listId = list?.id
   if (!listId) {
@@ -294,6 +295,7 @@ async function opShopping(c: Ctx, op: Extract<Op, { type: 'shopping' }>) {
     names.push(item.store ? `${it.name} (${STORE_NAMES[item.store]})` : it.name)
   })
   c.lines.push(`В список покупок: ${names.join(', ')}`)
+  return listId
 }
 
 async function opBought(c: Ctx, op: Extract<Op, { type: 'shopping_bought' }>) {
@@ -356,15 +358,39 @@ function opPromo(c: Ctx, op: Extract<Op, { type: 'promo' }>) {
   c.lines.push(`Акции: ${op.items.length} шт. (${[...new Set(op.items.map((p) => p.store))].join(', ')})`)
 }
 
-async function opMenu(c: Ctx, op: Extract<Op, { type: 'menu' }>) {
+/**
+ * Новое меню приходит черновиком: в shopping — ВСЕ продукты для блюд, have: true у того, что есть дома.
+ * Семья утверждает его в приложении (Покупки → Меню) или словами в чате (menu_approve) — тогда недостающее идёт в список покупок.
+ */
+async function opMenu(c: Ctx, op: Extract<Op, { type: 'menu' }>, pantry: WithId<PantryItem>[]) {
   const id = newId('m')
-  const menu = JSON.parse(JSON.stringify({ ...op.menu, generatedBy: 'ai', createdBy: c.by }))
+  const approved = op.menu.status === 'approved'
+  const shopping = (op.menu.shopping ?? []).map((s) => ({ ...s, have: s.have ?? haveAtHome(s, pantry).enough }))
+  const menu = JSON.parse(JSON.stringify({ ...op.menu, shopping, status: approved ? 'approved' : 'draft', generatedBy: 'ai', createdBy: c.by }))
   c.set(ref(`menus/${id}`), { ...menu, createdAt: FieldValue.serverTimestamp() })
   c.undo.push({ action: 'delete', path: `menus/${id}` })
-  c.lines.push(`Меню на ${op.menu.days.length} дн. с ${op.menu.startDate}`)
-  if (op.toShoppingList && op.menu.shopping?.length) {
-    await opShopping(c, { type: 'shopping', items: op.menu.shopping.map((s) => ({ name: s.name, qty: s.qty, unit: s.unit, location: s.location, price: s.price ?? undefined })) })
+  const have = shopping.filter((s) => s.have).length
+  c.lines.push(`Меню на ${op.menu.days.length} дн. с ${op.menu.startDate}: продуктов ${shopping.length}, дома уже ${have}${approved ? '' : ' — ждёт утверждения в приложении'}`)
+  if (approved && (op.toShoppingList ?? true)) {
+    const need = shopping.filter((s) => !s.have)
+    if (need.length) await opShopping(c, { type: 'shopping', items: need.map((s) => ({ name: s.name, qty: s.qty, unit: s.unit, location: s.location, price: s.price ?? undefined })) })
   }
+}
+
+/** Утвердить черновик меню из чата: отметить «есть дома» / «купить», недостающее — в список покупок. */
+async function opMenuApprove(c: Ctx, op: Extract<Op, { type: 'menu_approve' }>) {
+  const snap = op.menuId ? await ref(`menus/${op.menuId}`).get() : (await col('menus').where('status', '==', 'draft').get()).docs.sort((a, b) => String(b.get('startDate')).localeCompare(String(a.get('startDate'))))[0]
+  if (!snap?.exists) fail('Нет меню, которое ждёт утверждения')
+  const menu = snap.data() as Menu
+  if (menu.status !== 'draft') fail('Это меню уже утверждено')
+  const match = (name: string, list?: string[]) => list?.some((n) => sameProduct(n, name) || sameProduct(name, n))
+  const shopping = (menu.shopping ?? []).map((s) => ({ ...s, have: match(s.name, op.buy) ? false : match(s.name, op.have) ? true : Boolean(s.have) }))
+  const need = shopping.filter((s) => !s.have)
+  const r = ref(`menus/${snap.id}`)
+  c.lines.push(`Меню утверждено: купить ${need.length}, дома ${shopping.length - need.length}`)
+  const listId = need.length ? await opShopping(c, { type: 'shopping', items: need.map((s) => ({ name: s.name, qty: s.qty, unit: s.unit, location: s.location, price: s.price ?? undefined })) }) : undefined
+  c.update(r, { shopping: JSON.parse(JSON.stringify(shopping)), status: 'approved', approvedBy: c.by, approvedAt: FieldValue.serverTimestamp(), ...(listId ? { listId } : {}) })
+  c.undo.push({ action: 'restore', path: c.path(r), data: bare({ id: snap.id, ...menu }) })
 }
 
 function opPayment(c: Ctx, op: Extract<Op, { type: 'payment' }>, debts: WithId<Debt>[]) {
@@ -440,7 +466,10 @@ async function apply(file: string) {
         opPromo(c, op)
         break
       case 'menu':
-        await opMenu(c, op)
+        await opMenu(c, op, pantry)
+        break
+      case 'menu_approve':
+        await opMenuApprove(c, op)
         break
       case 'payment':
         opPayment(c, op, debts)
