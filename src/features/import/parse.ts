@@ -17,7 +17,7 @@ export type Table = string[][]
 /* ───────────── CSV / XLSX ───────────── */
 
 /** CSV в UTF-8 или Windows-1251 (старые выгрузки). */
-function decodeText(buf: ArrayBuffer): string {
+export function decodeText(buf: ArrayBuffer): string {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^﻿/, '')
   } catch {

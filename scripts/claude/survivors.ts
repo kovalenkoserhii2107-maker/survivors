@@ -4,6 +4,8 @@
  *
  *   npx tsx scripts/claude/survivors.ts context              — сводка: счета, долги, список покупок, запасы, лимиты
  *   npx tsx scripts/claude/survivors.ts promos <товар> [...]  — где сейчас дешевле (акции АТБ/Сільпо/Аврора)
+ *   npx tsx scripts/claude/survivors.ts statement <файл> [--account <id>] [--dry] — импорт выписки (PDF/XLSX/CSV)
+ *   npx tsx scripts/claude/survivors.ts rows <файл.json> [--dry] — операции со скриншота банка
  *   npx tsx scripts/claude/survivors.ts read <коллекция> [N]  — последние документы коллекции (JSON)
  *   npx tsx scripts/claude/survivors.ts apply <файл.json>     — записать изменения (см. .claude/skills/family-assistant)
  *   npx tsx scripts/claude/survivors.ts undo <id записи>      — отменить запись
@@ -23,6 +25,7 @@ import { txHash, txIdFromHash } from '../../src/features/finance/calc'
 import { CATEGORIES, categorize } from '../../src/features/finance/categories'
 import { bestPromo, convert, findPantry, guessLocation, promoMatches, type PromoLite } from '../../src/features/food/pure'
 import { STORE_NAMES, normStore } from './stores'
+import { importScreenshotRows, importStatementFile, type Env } from './statement'
 
 /* ───────────── Подключение ───────────── */
 
@@ -504,7 +507,14 @@ try {
   else if (cmd === 'read') await read(args[0], Number(args[1] ?? 30))
   else if (cmd === 'apply') await apply(args[0])
   else if (cmd === 'undo') await undo(args[0])
-  else fail('Команды: context | promos <товар…> | read <коллекция> [N] | apply <файл.json> | undo <id>')
+  else if (cmd === 'statement' || cmd === 'rows') {
+    const env: Env = { db, root: ROOT, who: WHO, by: await whoName(), fail }
+    const flag = (f: string) => args.includes(f)
+    const accountId = args.includes('--account') ? args[args.indexOf('--account') + 1] : undefined
+    if (cmd === 'statement') await importStatementFile(env, args[0], { accountId, dry: flag('--dry') })
+    else await importScreenshotRows(env, args[0], { dry: flag('--dry') })
+  }
+  else fail('Команды: context | statement <файл> [--account id] [--dry] | rows <файл.json> [--dry] | promos <товар…> | read <коллекция> [N] | apply <файл.json> | undo <id>')
 } catch (e) {
   fail((e as Error).message)
 }
