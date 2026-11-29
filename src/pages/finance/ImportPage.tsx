@@ -101,6 +101,7 @@ export function ImportPage() {
       account,
       accounts: f.accounts,
       familyNames: members.map((m) => m.name ?? '').filter(Boolean),
+      ownCards: d.settings?.ownCards,
     }).then((r) => {
       if (!cancel) setRows(r)
     })

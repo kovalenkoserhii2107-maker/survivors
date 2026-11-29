@@ -3,7 +3,7 @@ import { serverTimestamp, setDoc, type Timestamp } from 'firebase/firestore'
 import { Banknote, Bot, ClipboardPaste, Download, Gift, Landmark, Radio, Smartphone, Sparkles, Upload } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { useI18n } from '../i18n'
-import { ActionRow, Group, IconTile, NumberField, Page, Row, Segmented, SelectField } from '../components/ui'
+import { ActionRow, Group, IconTile, NumberField, Page, Row, Segmented, SelectField, TextField } from '../components/ui'
 import { LangSwitch } from '../components/LangSwitch'
 import { useConfirm } from '../components/ActionSheet'
 import { useLiveDoc } from '../lib/hooks'
@@ -21,6 +21,7 @@ export function SettingsPage() {
   return (
     <Page title={t.settings.title}>
       <FamilyGroup />
+      <OwnCardsGroup />
       <IncomesGroup />
       <CushionGroup />
       <RemindersGroup />
@@ -93,6 +94,27 @@ function FamilyGroup() {
           onClick={() => cycleRole(m.uid, m.role)}
         />
       ))}
+    </Group>
+  )
+}
+
+/** Свои карты без отдельного счёта — чтобы переводы на них не считались расходом. */
+function OwnCardsGroup() {
+  const { t } = useI18n()
+  const settings = useLiveDoc<AppSettings>(docRef('settings', 'app'))
+  const saved = (settings.data?.ownCards ?? []).join(', ')
+  const [text, setText] = useState<string | undefined>()
+  const value = text ?? saved
+  const save = () => {
+    if (text === undefined) return
+    const cards = [...new Set(text.match(/\d{4}/g) ?? [])]
+    saveSettings({ ownCards: cards }).then(() => setText(undefined))
+  }
+  return (
+    <Group footer={t.settings.ownCardsHint}>
+      <div onBlur={save}>
+        <TextField label={t.settings.ownCards} value={value} onChange={setText} placeholder={t.settings.ownCardsPh} />
+      </div>
     </Group>
   )
 }

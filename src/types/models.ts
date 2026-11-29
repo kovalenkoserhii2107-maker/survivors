@@ -36,6 +36,8 @@ export interface AppSettings {
   rates?: { USD: number; EUR: number; date?: string; updatedAt?: Timestamp }
   reminderDays?: number
   family?: { adults: number; kids: number }
+  /** последние 4 цифры других своих карт без отдельного счёта — переводы на них не расход */
+  ownCards?: string[]
   foodWeeklyBudget?: number
   dislikedFoods?: string[]
   preferences?: string[]
