@@ -149,8 +149,7 @@ async function importParsed(env: Env, parsed: ParsedTx[], meta: Meta) {
 
   // карту не узнали — ничего не пишем: Claude спросит, какая это карта, и повторит с accountId
   if (meta.dry || !fresh.length || !account) {
-    console.log(JSON.stringify({ ok: true, dry: Boolean(meta.dry), written: false, needAccount: !account, account: account ? { id: account.id, name: account.name } : null, accounts: account ? undefined : accounts.map((a) => ({ id: a.id, name: a.name, last4: a.last4 })), lines }, null, 1))
-    return
+    return { ok: true, dry: Boolean(meta.dry), written: false, needAccount: !account, account: account ? { id: account.id, name: account.name } : null, accounts: account ? undefined : accounts.map((a) => ({ id: a.id, name: a.name, last4: a.last4 })), lines }
   }
 
   /* запись — как importRows в приложении, плюс журнал для отмены */
@@ -231,7 +230,7 @@ async function importParsed(env: Env, parsed: ParsedTx[], meta: Meta) {
     writes.slice(i, i + 400).forEach((w) => w(b))
     await b.commit()
   }
-  console.log(JSON.stringify({ ok: true, written: true, logId, account: account ? account.name : null, lines }, null, 1))
+  return { ok: true, written: true, logId, account: account ? account.name : null, lines }
 }
 
 const money = (n: number) => `${Math.round(n).toLocaleString('ru-RU')} ₴`
@@ -245,20 +244,21 @@ export async function importStatementFile(env: Env, file: string, opts: { accoun
   const parsed = toTransactions(table, h, detectMapping(table, h))
   if (!parsed.length) env.fail('В файле не нашёл операций. Это точно выписка (PDF, Excel или CSV из банка)?')
   const preset = detectPreset(table, h, basename(file))
-  await importParsed(env, parsed, { bank: preset?.id, ends: cardLast4(table, h), accountId: opts.accountId, fileName: basename(file), kind: 'statement', dry: opts.dry })
+  return importParsed(env, parsed, { bank: preset?.id, ends: cardLast4(table, h), accountId: opts.accountId, fileName: basename(file), kind: 'statement', dry: opts.dry })
 }
 
 /** Операции, которые Claude прочитал со скриншота банка: { bank?, accountId?, last4?, rows: [{ date, amount, description, currency? }] } */
-export async function importScreenshotRows(env: Env, file: string, opts: { dry?: boolean }) {
-  const data = JSON.parse(readFileSync(file, 'utf8')) as {
-    bank?: string
-    accountId?: string
-    last4?: string
-    rows: { date: string; amount: number; description: string; currency?: Currency; mcc?: number }[]
-  }
-  if (!Array.isArray(data.rows) || !data.rows.length) env.fail('В файле нужен непустой список rows')
+export interface ScreenshotRows {
+  bank?: string
+  accountId?: string
+  last4?: string
+  rows: { date: string; amount: number; description: string; currency?: Currency; mcc?: number }[]
+}
+
+export async function importScreenshotRows(env: Env, data: ScreenshotRows, opts: { dry?: boolean }) {
+  if (!Array.isArray(data?.rows) || !data.rows.length) env.fail('Нужен непустой список rows')
   for (const r of data.rows) if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date) || !Number.isFinite(r.amount) || !r.description) env.fail(`Неполная строка: ${JSON.stringify(r)}`)
   const parsed: ParsedTx[] = data.rows.map((r) => ({ date: r.date, amount: r.amount, currency: r.currency ?? 'UAH', description: r.description, mcc: r.mcc }))
   const bank = data.bank ? [...BANK_BY_ID.values()].find((b) => b.id === data.bank || b.aliases.some((a) => data.bank!.toLowerCase().includes(a)))?.id : undefined
-  await importParsed(env, parsed, { bank, ends: data.last4 ? [data.last4] : [], accountId: data.accountId, fileName: 'screenshot', kind: 'screenshot', dry: opts.dry })
+  return importParsed(env, parsed, { bank, ends: data.last4 ? [data.last4] : [], accountId: data.accountId, fileName: 'screenshot', kind: 'screenshot', dry: opts.dry })
 }

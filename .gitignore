@@ -13,3 +13,6 @@ backup*.json
 !.claude/skills/
 !.claude/settings.json
 public/_local/
+
+# сборка подключения для Vercel
+.vercel
