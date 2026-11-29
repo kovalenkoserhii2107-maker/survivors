@@ -40,7 +40,7 @@ export function TxPage() {
 
   return (
     <Page title={tx.description || '—'} back={{ to: '/money?tab=spend', label: t.nav.money }}>
-      <section className="flex flex-col items-center gap-2 rounded-2xl bg-surface p-5">
+      <section className="flex flex-col items-center gap-2 rounded-[22px] bg-surface p-5">
         <CategoryIcon id={tx.type === 'debt_payment' ? 'debt' : tx.categoryId} size={56} />
         <p className={`tabular text-[34px] font-bold ${tx.type === 'income' ? 'text-green' : ''}`}>
           {tx.type === 'income' ? '+' : '−'}

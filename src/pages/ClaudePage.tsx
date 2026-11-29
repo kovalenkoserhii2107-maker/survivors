@@ -31,7 +31,7 @@ export function ClaudePage() {
 
   return (
     <Page title={t.claude.title}>
-      <a href={CLAUDE_URL} target="_blank" rel="noreferrer" className="flex h-[50px] items-center justify-center gap-2 rounded-xl bg-blue px-5 text-[17px] font-semibold text-white active:opacity-70">
+      <a href={CLAUDE_URL} target="_blank" rel="noreferrer" className="flex h-[50px] items-center justify-center gap-2 rounded-[18px] bg-ink px-5 text-[17px] font-bold text-bg active:opacity-70">
         <MessageCircle size={20} /> {t.claude.open}
       </a>
 

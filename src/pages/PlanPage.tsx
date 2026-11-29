@@ -62,7 +62,7 @@ export function PlanPage() {
         <NumberField label={t.plan.extra} value={extra} onChange={setExtra} placeholder="0" suffix="₴" />
       </Group>
 
-      <section className="rounded-2xl bg-surface p-4">
+      <section className="rounded-[22px] bg-surface p-4">
         <p className="text-[13px] uppercase tracking-[-0.08px] text-muted">{t.plan.chartTitle}</p>
         <div className="mt-3">
           <DebtChart points={points} locale={locale} height={170} />

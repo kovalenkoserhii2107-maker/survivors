@@ -209,7 +209,7 @@ export function QuickAddSheet({
     <>
       {toast && (
         <div className="pt-safe pointer-events-none fixed inset-x-0 top-0 z-[60] flex justify-center px-4">
-          <div className={`mt-2 rounded-2xl px-4 py-2.5 text-[15px] font-semibold text-white shadow-lg ${toast.bad ? 'bg-red' : 'bg-green'}`}>{toast.text}</div>
+          <div className={`mt-2 rounded-[22px] px-4 py-2.5 text-[15px] font-semibold text-white shadow-lg ${toast.bad ? 'bg-red' : 'bg-green'}`}>{toast.text}</div>
         </div>
       )}
       {open && (

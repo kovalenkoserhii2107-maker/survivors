@@ -30,7 +30,7 @@ export function BottomNav() {
             <li key={to} className="flex-1">
               <NavLink
                 to={to}
-                className={`flex h-full flex-col items-center justify-center gap-[3px] pt-1 text-[10px] font-medium tracking-[0.1px] ${active ? 'text-blue' : 'text-gray'}`}
+                className={`flex h-full flex-col items-center justify-center gap-[3px] pt-1 text-[11px] font-semibold ${active ? 'text-ink' : 'text-gray'}`}
               >
                 <Icon size={25} strokeWidth={active ? 2.2 : 1.8} />
                 <span>{label}</span>

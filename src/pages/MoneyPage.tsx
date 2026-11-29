@@ -145,7 +145,7 @@ function Spend({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean)
 
   return (
     <>
-      <section className="rounded-2xl bg-surface p-4">
+      <section className="rounded-[22px] bg-surface p-4">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-[17px] font-semibold capitalize">{formatMonth(month, locale)}</span>
           <span className="flex gap-4 text-blue">

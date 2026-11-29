@@ -21,7 +21,7 @@ export function SettingsPage() {
   const { t } = useI18n()
   const { signOut } = useAuth()
   return (
-    <Page title={t.settings.title}>
+    <Page title={t.settings.title} back={{ to: '/', label: t.nav.today }}>
       <FamilyGroup />
       <OwnCardsGroup />
       <IncomesGroup />

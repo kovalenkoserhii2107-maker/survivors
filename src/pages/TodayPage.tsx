@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, ChevronRight, CircleAlert, Plus } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ChevronDown, Plus } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { useI18n } from '../i18n'
-import { Button, Group, IconTile, Page, Row } from '../components/ui'
-import { DebtChart, type ChartPoint } from '../components/DebtChart'
+import { Button, Group, Page, Row } from '../components/ui'
 import { formatDay, formatMoney, formatMonth } from '../lib/format'
 import { useLiveCollection } from '../lib/hooks'
 import type { Account } from '../types/models'
@@ -13,7 +12,7 @@ import { setCashNow, useMonthlySnapshot } from '../features/debts/data'
 import { PaymentRow, useDebtsModel, useWarningText } from '../features/debts/model'
 import { QuickAddSheet } from '../features/finance/ui'
 
-/** Главный экран: сколько можно тратить сегодня, что скоро платить, сколько осталось долга. */
+/** Главный экран: сколько можно тратить сегодня, что скоро платить, когда свобода от долгов. */
 export function TodayPage() {
   const { t, fmt, locale } = useI18n()
   const { user } = useAuth()
@@ -24,6 +23,7 @@ export function TodayPage() {
   const accountsLive = useLiveCollection<Account>('accounts')
   const accounts = useMemo(() => (accountsLive.data as WithId<Account>[]).filter((a) => !a.archived), [accountsLive.data])
   const [adding, setAdding] = useState(false)
+  const [showAlerts, setShowAlerts] = useState(false)
   const money = (v: number) => formatMoney(v, locale)
   const debtById = useMemo(() => new Map(debts.map((d) => [d.id, d])), [debts])
 
@@ -47,83 +47,84 @@ export function TodayPage() {
   const soon = dueDateIn(td.getFullYear(), td.getMonth(), td.getDate())
   const upcoming = items.filter((i) => i.status === 'planned' && i.dueDate <= soon).slice(0, 4)
 
-  // только важные предупреждения, не больше двух
-  const alerts = warnings.filter((w) => w.level !== 'info' && w.code !== 'clarify' && w.code !== 'dueSoon').slice(0, 2)
-
-  const month = today.slice(0, 7)
-  const chart: ChartPoint[] = useMemo(
-    () => [
-      ...snapshots.filter((s) => s.month < month).map((s) => ({ month: s.month, totalUah: s.totalUah, kind: 'fact' as const })),
-      { month, totalUah, kind: 'fact' as const },
-      ...planResult.timeline.slice(1).map((p) => ({ month: p.month, totalUah: p.totalUah, kind: 'plan' as const })),
-    ],
-    [snapshots, month, totalUah, planResult.timeline],
-  )
+  // важное — одной строкой, подробности по нажатию
+  const alerts = warnings.filter((w) => w.level !== 'info' && w.code !== 'clarify' && w.code !== 'dueSoon')
+  const critical = alerts.some((w) => w.level === 'critical')
+  const dateLine = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(parseYmd(today))
 
   return (
     <Page
       title={t.today.title}
+      eyebrow={<span className="inline-block first-letter:uppercase">{dateLine}</span>}
       action={
         <button type="button" onClick={() => navigate('/more')} aria-label={t.nav.more} className="mb-1 active:opacity-60">
           {user?.photoURL ? (
-            <img src={user.photoURL} alt="" referrerPolicy="no-referrer" className="size-9 rounded-full" />
+            <img src={user.photoURL} alt="" referrerPolicy="no-referrer" className="size-10 rounded-full" />
           ) : (
-            <span className="grid size-9 place-items-center rounded-full bg-gray/30 font-semibold">{user?.displayName?.[0] ?? '?'}</span>
+            <span className="grid size-10 place-items-center rounded-full bg-surface-2 font-bold">{user?.displayName?.[0] ?? '?'}</span>
           )}
         </button>
       }
     >
       {/* Главное число */}
-      <div className="flex flex-col gap-3">
-        <button type="button" onClick={askCash} className="rounded-2xl bg-surface p-5 text-left active:opacity-80">
-          <span className="block text-[15px] text-muted">{t.today.canSpend}</span>
+      <div className="flex flex-col gap-5">
+        <button type="button" onClick={askCash} className="px-1 text-left active:opacity-70">
+          <span className="block text-[17px] font-medium text-muted">{t.today.canSpend}</span>
           {free ? (
             <>
-              <span className={`tabular mt-1 block text-[44px] font-bold leading-tight tracking-tight ${free.perDay < 0 ? 'text-red' : 'text-green'}`}>{money(free.perDay)}</span>
+              <span className={`tabular block text-[64px] font-extrabold leading-[1.05] tracking-[-2.5px] ${free.perDay < 0 ? 'text-red' : 'text-blue'}`}>{money(free.perDay)}</span>
               <span className="mt-1 block text-[15px] text-muted">{fmt(t.today.untilIncome, { date: formatDay(income!.date, locale), days: free.days })}</span>
             </>
           ) : (
-            <span className="mt-2 block text-[17px] font-semibold text-blue">{t.today.setCash}</span>
+            <span className="mt-2 block text-[20px] font-bold text-blue">{t.today.setCash}</span>
           )}
         </button>
         <Button onClick={() => setAdding(true)}>
-          <Plus size={20} strokeWidth={2.5} /> {t.today.addSpend}
+          <Plus size={20} strokeWidth={2.6} /> {t.today.addSpend}
         </Button>
       </div>
 
       {alerts.length > 0 && (
-        <Group>
-          {alerts.map((w, i) => (
-            <Row
-              key={i}
-              icon={<IconTile Icon={w.level === 'critical' ? CircleAlert : AlertTriangle} color={w.level === 'critical' ? 'var(--red)' : 'var(--orange)'} />}
-              title={<span className="text-[15px] leading-5">{warningText(w)}</span>}
-              onClick={() => navigate(`/debts/${w.debtId}`)}
-            />
-          ))}
-        </Group>
+        <div className="-mt-2 overflow-hidden rounded-[18px] bg-surface">
+          <button type="button" onClick={() => setShowAlerts((v) => !v)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:opacity-70">
+            <span className={`size-2.5 shrink-0 rounded-full ${critical ? 'bg-red' : 'bg-orange'}`} />
+            <span className="flex-1 text-[15px] font-semibold">{fmt(t.today.attention, { n: alerts.length })}</span>
+            <ChevronDown size={18} className={`text-faint transition-transform ${showAlerts ? 'rotate-180' : ''}`} />
+          </button>
+          {showAlerts &&
+            alerts.map((w, i) => (
+              <button key={i} type="button" onClick={() => navigate(`/debts/${w.debtId}`)} className="block w-full border-t border-line px-4 py-3 text-left text-[14px] leading-5 text-muted active:opacity-70">
+                {warningText(w)}
+              </button>
+            ))}
+        </div>
       )}
 
-      <Group header={t.today.soon}>
+      <Group
+        header={
+          <span className="flex items-baseline justify-between">
+            <span>{t.today.soon}</span>
+            <Link to="/calendar" className="text-[15px] font-semibold text-blue">
+              {t.today.all}
+            </Link>
+          </span>
+        }
+      >
         {upcoming.length === 0 && <Row title={<span className="text-muted">{t.today.noPayments}</span>} />}
         {upcoming.map((it) => (
           <PaymentRow key={it.id} item={it} debt={debtById.get(it.debtId)} today={today} />
         ))}
       </Group>
 
-      {/* Долг и дата свободы */}
-      <button type="button" onClick={() => navigate('/money')} className="rounded-2xl bg-surface p-4 text-left active:opacity-80">
-        <span className="flex items-baseline justify-between">
-          <span className="text-[15px] text-muted">{t.today.debt}</span>
-          <ChevronRight size={18} className="text-faint" />
+      {/* Свобода от долгов */}
+      <button type="button" onClick={() => navigate('/money')} className="flex items-center gap-4 rounded-[18px] bg-soft-green px-4 py-4 text-left active:opacity-80">
+        <span className="flex flex-1 flex-col gap-0.5">
+          <span className="text-[14px] text-muted">{t.today.freedom}</span>
+          <span className="text-[20px] font-extrabold text-blue">{planResult.freedomMonth ? formatMonth(planResult.freedomMonth, locale) : '—'}</span>
         </span>
-        <span className="tabular block text-[28px] font-bold leading-tight tracking-tight">{m.loading ? '—' : money(totalUah)}</span>
-        <div className="mt-2">
-          <DebtChart points={chart} locale={locale} height={72} axis={false} />
-        </div>
-        <span className="mt-2 flex items-baseline justify-between text-[15px]">
-          <span className="text-muted">{t.today.freedom}</span>
-          <span className="font-semibold text-green">{planResult.freedomMonth ? formatMonth(planResult.freedomMonth, locale) : '—'}</span>
+        <span className="flex flex-col items-end gap-0.5">
+          <span className="text-[14px] text-muted">{t.today.left}</span>
+          <span className="tabular text-[17px] font-bold text-blue">{m.loading ? '—' : money(totalUah)}</span>
         </span>
       </button>
 

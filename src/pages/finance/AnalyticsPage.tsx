@@ -89,7 +89,7 @@ export function AnalyticsPage() {
       </Group>
 
       {/* Динамика: доходы и расходы за 6 месяцев */}
-      <section className="rounded-2xl bg-surface p-4">
+      <section className="rounded-[22px] bg-surface p-4">
         <p className="text-[13px] uppercase text-muted">{t.analytics.dynamics}</p>
         <div className="mt-2 flex gap-4 text-[13px]">
           <span className="flex items-center gap-1.5">

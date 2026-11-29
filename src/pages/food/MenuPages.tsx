@@ -110,12 +110,12 @@ function MenuAsk({ onCancel }: { onCancel?: () => void }) {
   const { t } = useI18n()
   return (
     <Page title={t.food.menu} back={{ to: '/shop', label: t.nav.shop }} right={onCancel ? <button onClick={onCancel}>{t.common.cancel}</button> : undefined}>
-      <section className="rounded-2xl bg-surface p-5">
+      <section className="rounded-[22px] bg-surface p-5">
         <Sparkles size={28} className="text-orange" />
         <p className="mt-3 text-[17px] font-semibold">{t.food.menuAskTitle}</p>
         <p className="mt-1 text-[15px] text-muted">{t.food.menuAskText}</p>
       </section>
-      <a href={CLAUDE_URL} target="_blank" rel="noreferrer" className="flex h-[50px] items-center justify-center gap-2 rounded-xl bg-blue px-5 text-[17px] font-semibold text-white active:opacity-70">
+      <a href={CLAUDE_URL} target="_blank" rel="noreferrer" className="flex h-[50px] items-center justify-center gap-2 rounded-[18px] bg-ink px-5 text-[17px] font-bold text-bg active:opacity-70">
         <Sparkles size={20} /> {t.claude.open}
       </a>
     </Page>

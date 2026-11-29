@@ -10,12 +10,15 @@ import { Link } from 'react-router-dom'
  */
 export function Page({
   title,
+  eyebrow,
   action,
   back,
   right,
   children,
 }: {
   title: string
+  /** мелкая строка над крупным заголовком (например дата) */
+  eyebrow?: ReactNode
   action?: ReactNode
   /** кнопка «‹ Назад» слева в панели */
   back?: { to: string; label: string }
@@ -59,13 +62,16 @@ export function Page({
       <header className="pt-safe px-4">
         <div className="h-11" />
         <div className="flex items-end justify-between gap-3 pb-2">
-          <h1 className="text-[34px] font-bold leading-[41px] tracking-[0.37px]">{title}</h1>
+          <div className="min-w-0">
+            {eyebrow && <p className="text-[15px] font-semibold text-muted">{eyebrow}</p>}
+            <h1 className="text-[32px] font-extrabold leading-[40px] tracking-[-0.8px]">{title}</h1>
+          </div>
           {action}
         </div>
         <div ref={sentinel} className="h-px" />
       </header>
 
-      <div className="flex flex-col gap-[35px] px-4 pb-8 pt-2">{children}</div>
+      <div className="flex flex-col gap-7 px-4 pb-8 pt-2">{children}</div>
     </div>
   )
 }
@@ -80,9 +86,9 @@ export function Frame({ embedded, children, ...page }: Parameters<typeof Page>[0
 export function Group({ header, footer, children }: { header?: ReactNode; footer?: ReactNode; children: ReactNode }) {
   return (
     <section>
-      {header && <h2 className="mb-[7px] px-4 text-[13px] uppercase leading-[18px] tracking-[-0.08px] text-muted">{header}</h2>}
-      <div className="overflow-hidden rounded-[10px] bg-surface">{children}</div>
-      {footer && <p className="mt-[7px] px-4 text-[13px] leading-[18px] tracking-[-0.08px] text-muted">{footer}</p>}
+      {header && <h2 className="mb-2 px-1 text-[17px] font-bold leading-[22px] tracking-[-0.3px] text-ink">{header}</h2>}
+      <div className="overflow-hidden rounded-[18px] bg-surface">{children}</div>
+      {footer && <p className="mt-2 px-1 text-[13px] leading-[18px] text-muted">{footer}</p>}
     </section>
   )
 }
@@ -90,7 +96,7 @@ export function Group({ header, footer, children }: { header?: ReactNode; footer
 /** Цветная плашка-иконка 29×29, как у пунктов в «Настройках» iPhone. */
 export function IconTile({ Icon, color }: { Icon: ComponentType<{ size?: number; strokeWidth?: number }>; color: string }) {
   return (
-    <span className="grid size-[29px] shrink-0 place-items-center rounded-[7px] text-white" style={{ background: color }}>
+    <span className="grid size-[30px] shrink-0 place-items-center rounded-[9px] text-white" style={{ background: color }}>
       <Icon size={18} strokeWidth={2.2} />
     </span>
   )
@@ -190,8 +196,8 @@ export function Button({
   className?: string
 }) {
   const styles = {
-    filled: 'bg-blue text-white',
-    tinted: 'bg-blue/15 text-blue',
+    filled: 'bg-ink text-bg',
+    tinted: 'bg-surface text-ink',
     dark: 'bg-ink text-bg',
   }[variant]
   return (
@@ -199,7 +205,7 @@ export function Button({
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={`flex h-[50px] items-center justify-center gap-2 rounded-xl px-5 text-[17px] font-semibold transition-opacity active:opacity-70 disabled:opacity-40 ${styles} ${className}`}
+      className={`flex h-[54px] items-center justify-center gap-2 rounded-[18px] px-5 text-[17px] font-bold transition-opacity active:opacity-70 disabled:opacity-40 ${styles} ${className}`}
     >
       {children}
     </button>
@@ -217,7 +223,7 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void
 }) {
   return (
-    <div className="flex rounded-[9px] bg-[rgba(118,118,128,0.12)] p-[2px] dark:bg-[rgba(118,118,128,0.24)]" role="radiogroup">
+    <div className="flex rounded-[14px] bg-surface-2 p-[3px]" role="radiogroup">
       {options.map((o) => {
         const active = o.value === value
         return (
@@ -227,8 +233,8 @@ export function Segmented<T extends string>({
             role="radio"
             aria-checked={active}
             onClick={() => onChange(o.value)}
-            className={`h-7 flex-1 rounded-[7px] px-3 text-[13px] font-semibold tracking-[-0.08px] transition-all duration-200 ${
-              active ? 'bg-white text-black shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366] dark:text-white' : 'text-ink'
+            className={`h-9 flex-1 rounded-[11px] px-3 text-[15px] font-semibold transition-all duration-200 ${
+              active ? 'bg-surface text-ink shadow-[0_1px_4px_rgba(28,27,24,0.12)]' : 'text-muted'
             }`}
           >
             {o.label}
