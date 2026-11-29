@@ -233,7 +233,7 @@ export function PromosPage({ embedded }: { embedded?: boolean } = {}) {
       </div>
 
       {!searching && cat === 'all' && basics.length > 0 && (
-        <Group header={t.promos.basics} footer={updated ?? undefined}>
+        <Group header={t.promos.basics} footer={[updated, t.promos.stockNote].filter(Boolean).join(' · ')}>
           {basics.map(({ k, best }) => {
             const entries = Object.entries(best) as [StoreId, { v: number; x: PromoItem }][]
             const top = entries.sort((a, b) => a[1].v - b[1].v)[0]

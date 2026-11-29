@@ -1,10 +1,10 @@
 /**
- * Сбор акций АТБ, Сільпо и Аврора → public/data/promos.json (+ история цен базовых продуктов).
+ * Сбор акций АТБ, Сільпо, Аврора и Таврія В → public/data/promos.json (+ история цен базовых продуктов).
  * Запускается GitHub Actions каждый день в 07:00 по Киеву (и вручную кнопкой «Run workflow»).
  * Без зависимостей: Node 20+ (встроенный fetch). Если магазин недоступен/изменил сайт —
  * берём его акции из прошлого файла и пишем ошибку, чтобы приложение показало «данные от …».
  *
- * Локально: node scripts/promos/fetch-promos.mjs [atb,silpo,avrora]
+ * Локально: node scripts/promos/fetch-promos.mjs [atb,silpo,avrora,tavriav]
  *
  * Формат товара (короткие ключи — файл грузится на телефон):
  *   id, s (магазин), t (название), p (цена), o (старая цена), d (скидка %), u (единица: шт/кг),
@@ -213,6 +213,71 @@ async function fetchAvrora() {
   return items
 }
 
+/* ───────────── Таврія В: каталог онлайн-магазина на Zakaz.ua ───────────── */
+
+/** Магазин Таврії В на Zakaz.ua (Одеса — основная сеть; акции общие для сети). Берём только то, что есть в наличии. */
+const TAVRIA_STORE = '482211449'
+/** Разделы каталога → наша категория (null — категорию определяем по названию). Остальные разделы (алкоголь, корм, посуда, канцелярия, хобби…) пропускаем — файл грузится на телефон. */
+const TAVRIA_CATS = {
+  'dairy-and-eggs-tavriav': 'dairy',
+  'fruits-and-vegetables-tavriav': 'fruitveg',
+  'meat-fish-poultry-tavriav': 'meat',
+  'fish-and-seafood-tavriav': 'fish',
+  'bakery-tavriav': 'bakery',
+  'grocery-tavriav': 'grocery',
+  'sauces-and-spices-tavriav': 'grocery',
+  'canned-food-tavriav': null,
+  'frozen-tavriav': null,
+  'ready-meals-tavriav': null,
+  'hot-drinks-tavriav': 'grocery',
+  'snacks-and-sweets-tavriav': 'sweets',
+  'snacks-tavriav': 'sweets',
+  'drinks-tavriav': 'drinks',
+  'household-goods-tavriav': 'household',
+  'chemicals-tavriav': 'household',
+  'personal-hygiene-tavriav': 'hygiene',
+}
+
+async function fetchTavria() {
+  const items = []
+  const seen = new Set()
+  for (const [cat, category] of Object.entries(TAVRIA_CATS)) {
+    for (let page = 1; page <= 60; page++) {
+      const data = await get(`https://stores-api.zakaz.ua/stores/${TAVRIA_STORE}/categories/${cat}/products/?promotion=true&page=${page}&per_page=100`, true)
+      const list = data.results ?? []
+      for (const x of list) {
+        const disc = x.discount ?? {}
+        const price = x.price / 100
+        const oldPrice = disc.old_price ? disc.old_price / 100 : undefined
+        if (!disc.status || !oldPrice || oldPrice <= price || !x.in_stock || seen.has(x.sku)) continue
+        seen.add(x.sku)
+        // короче для телефона: только «slug» товара и «hash/номер» картинки
+        const href = x.web_url?.replace(/^https:\/\/[^/]+\/uk\/products\//, '').replace(/\/$/, '')
+        const img = x.img?.s200x200?.replace(/^https:\/\/[^/]+\//, '').replace(/-s200x200\.jpg$/, '')
+        const unit = x.unit === 'kg' ? 'кг' : undefined
+        items.push(
+          item({
+            id: x.sku,
+            store: 'tavriav',
+            title: x.title,
+            price,
+            oldPrice,
+            unit,
+            ratio: unit ? undefined : x.weight ? `${x.weight} г` : x.volume ? `${x.volume} мл` : undefined,
+            href,
+            img,
+            validTo: disc.due_date,
+            category: category ?? undefined,
+          }),
+        )
+      }
+      if (list.length < 100) break
+      await sleep(300)
+    }
+  }
+  return items
+}
+
 const num = (s) => Number(String(s).replace(/\s/g, '').replace(',', '.'))
 const decode = (s) =>
   s
@@ -234,7 +299,7 @@ function eggsPerTen(x) {
 export function basicsSnapshot(items) {
   const out = {}
   for (const [key, , re, [min, max]] of BASICS) {
-    for (const store of ['atb', 'silpo', 'avrora']) {
+    for (const store of ['atb', 'silpo', 'avrora', 'tavriav']) {
       const list = items
         .filter((x) => x.s === store && re.test(x.t))
         .map((x) => ({ x, v: key === 'eggs' ? eggsPerTen(x) : x.k }))
@@ -269,7 +334,7 @@ async function main() {
   const only = process.argv[2]?.split(',')
   const prev = await readJson(OUT, { items: [], stores: {} })
   const result = { updatedAt: new Date().toISOString(), date: TODAY, stores: {}, items: [] }
-  const fetchers = { atb: fetchAtb, silpo: fetchSilpo, avrora: fetchAvrora }
+  const fetchers = { atb: fetchAtb, silpo: fetchSilpo, avrora: fetchAvrora, tavriav: fetchTavria }
 
   for (const [store, fn] of Object.entries(fetchers)) {
     const old = (prev.items ?? []).filter((x) => x.s === store)

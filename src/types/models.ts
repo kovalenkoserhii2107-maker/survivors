@@ -258,10 +258,10 @@ export interface ImportBatch {
   by: string
 }
 
-export type Store = 'atb' | 'silpo' | 'avrora'
+export type Store = 'atb' | 'silpo' | 'avrora' | 'tavriav'
 
 export interface Promo {
-  /** АТБ/Сільпо/Аврора или название другого магазина (для ручных акций) */
+  /** АТБ/Сільпо/Аврора/Таврія В или название другого магазина (для ручных акций) */
   store: Store | string
   title: string
   oldPrice?: number

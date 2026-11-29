@@ -6,7 +6,7 @@ import { formatMoney } from '../../lib/format'
 import { useConfirm } from '../../components/ActionSheet'
 import { ActionRow, Frame, Group, IconTile, Row } from '../../components/ui'
 import { useFamily } from '../../features/finance/ui'
-import { STORE_IDS, STORES, usePromos } from '../../features/promos/data'
+import { STORE_IDS, STORES, usePromos, type PromoItem } from '../../features/promos/data'
 import type { StoreId } from '../../features/promos/shared'
 import {
   addListItems,
@@ -17,6 +17,7 @@ import {
   guessLocation,
   isLow,
   itemTotals,
+  promoMatches,
   sameProduct,
   toggleItem,
   useFoodData,
@@ -165,10 +166,19 @@ export function ListPage({ embedded }: { embedded?: boolean } = {}) {
           }
         >
           {g.items.map((it) => (
-            <ListRow key={it.id} it={it} editing={editing} onToggle={() => toggleItem(f.activeList!.id, it, myName)} onDelete={() => deleteItem(f.activeList!.id, it.id)} />
+            <ListRow
+              key={it.id}
+              it={it}
+              alt={it.store && !it.checked ? promoMatches(it.name, promos).find((p) => p.s !== it.store) : undefined}
+              editing={editing}
+              onToggle={() => toggleItem(f.activeList!.id, it, myName)}
+              onDelete={() => deleteItem(f.activeList!.id, it.id)}
+            />
           ))}
         </Group>
       ))}
+
+      {items.some((i) => i.store && !i.checked) && <p className="-mt-4 px-4 text-[13px] leading-[18px] text-muted">{t.food.stockNote}</p>}
 
       <Group>
         <form
@@ -213,8 +223,8 @@ export function ListPage({ embedded }: { embedded?: boolean } = {}) {
   )
 }
 
-function ListRow({ it, editing, onToggle, onDelete }: { it: WithId<ShoppingItem>; editing: boolean; onToggle: () => void; onDelete: () => void }) {
-  const { t, locale } = useI18n()
+function ListRow({ it, alt, editing, onToggle, onDelete }: { it: WithId<ShoppingItem>; alt?: PromoItem; editing: boolean; onToggle: () => void; onDelete: () => void }) {
+  const { t, fmt, locale } = useI18n()
   const pct = it.oldPrice && it.price && it.oldPrice > it.price ? Math.round((1 - it.price / it.oldPrice) * 100) : 0
   return (
     <div role="button" tabIndex={0} onClick={editing ? undefined : onToggle} className="ios-row tap flex w-full cursor-pointer items-center gap-3 pl-4 text-left">
@@ -226,6 +236,11 @@ function ListRow({ it, editing, onToggle, onDelete }: { it: WithId<ShoppingItem>
             {fmtQty(it.qty, it.unit, locale)}
             {it.checked && it.checkedBy ? ` · ${it.checkedBy}` : ''}
           </span>
+          {alt && alt.s !== 'other' && (
+            <span className="block text-[12px] leading-4 text-muted">
+              {fmt(t.food.altStore, { store: STORES[alt.s].name, price: formatMoney(alt.p, locale) })}
+            </span>
+          )}
         </span>
         {pct > 0 && !it.checked && <span className="rounded-[5px] bg-red/15 px-1.5 text-[12px] font-semibold text-red">−{pct}%</span>}
         {it.price != null && <span className={`tabular shrink-0 text-[15px] ${it.checked ? 'text-faint' : 'text-muted'}`}>{formatMoney(it.price, locale)}</span>}

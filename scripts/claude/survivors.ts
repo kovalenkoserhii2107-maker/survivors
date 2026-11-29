@@ -3,7 +3,7 @@
  * Запуск (из корня репозитория):
  *
  *   npx tsx scripts/claude/survivors.ts context              — сводка: счета, долги, список покупок, запасы, лимиты
- *   npx tsx scripts/claude/survivors.ts promos <товар> [...]  — где сейчас дешевле (акции АТБ/Сільпо/Аврора)
+ *   npx tsx scripts/claude/survivors.ts promos <товар> [...]  — где сейчас дешевле (акции АТБ/Сільпо/Аврора/Таврія В)
  *   npx tsx scripts/claude/survivors.ts statement <файл> [--account <id>] [--dry] — импорт выписки (PDF/XLSX/CSV)
  *   npx tsx scripts/claude/survivors.ts rows <файл.json> [--dry] — операции со скриншота банка
  *   npx tsx scripts/claude/survivors.ts read <коллекция> [N]  — последние документы коллекции (JSON)

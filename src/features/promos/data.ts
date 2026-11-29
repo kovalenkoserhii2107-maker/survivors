@@ -63,6 +63,12 @@ export const STORES: Record<StoreId, { name: string; color: string; link: (x: Pr
     link: (x) => (x.h ? `https://avrora.ua${x.h}` : undefined),
     img: () => undefined,
   },
+  tavriav: {
+    name: 'Таврія В',
+    color: '#0E7C66',
+    link: (x) => (x.h ? `https://tavriav.zakaz.ua/uk/products/${x.h}/` : undefined),
+    img: (x) => (x.i ? `https://img3.zakaz.ua/${x.i}-s200x200.jpg` : undefined),
+  },
 }
 export const STORE_IDS = Object.keys(STORES) as StoreId[]
 

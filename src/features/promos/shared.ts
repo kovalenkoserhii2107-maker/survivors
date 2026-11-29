@@ -3,7 +3,7 @@
  * и приложением. Только «стираемый» TypeScript (без enum/namespace), без импортов.
  */
 
-export type StoreId = 'atb' | 'silpo' | 'avrora'
+export type StoreId = 'atb' | 'silpo' | 'avrora' | 'tavriav'
 export type PromoCategory = 'alcohol' | 'pets' | 'household' | 'hygiene' | 'dairy' | 'meat' | 'fish' | 'fruitveg' | 'bakery' | 'drinks' | 'grocery' | 'sweets' | 'other'
 
 /* ───────────── Вес, цена за кг/л, категория ───────────── */
@@ -50,7 +50,7 @@ export const BASICS: [string, string, RegExp, [number, number]][] = [
   ['cottage', 'Сир кисломолочний', /^сир кисломолочн/i, [80, 500]],
   ['butter', 'Масло вершкове', /^масло вершков/i, [200, 1000]],
   ['sourcream', 'Сметана', /^сметана/i, [50, 400]],
-  ['eggs', 'Яйця, 10 шт', /^яйц[яе](?![а-яіїє])(?!.*перепел)/i, [25, 150]],
+  ['eggs', 'Яйця, 10 шт', /^яйц[яе](?![а-яіїє])(?!.*(перепел|шоколад|сюрприз))/i, [25, 150]],
   ['bread', 'Хліб', /^(хліб|батон)(?![а-яіїє])/i, [20, 200]],
   ['buckwheat', 'Гречка', /^(крупа гречан|гречк)/i, [20, 150]],
   ['rice', 'Рис', /^(рис|крупа рис)(?![а-яіїє])/i, [30, 250]],

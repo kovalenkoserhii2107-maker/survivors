@@ -143,7 +143,8 @@ function searchStems(name: string): string[] {
     .filter((w) => w.length >= 3)
     .flatMap((w) => {
       const uk = RU_UK.find(([re]) => re.test(w))?.[1]
-      const out = uk ? norm(uk) : w.length >= 5 ? w.slice(0, -2) : w.length === 4 ? w.slice(0, -1) : w
+      // отрезаем окончание: «молоко» → «молок» (не «моло» — иначе находит «молода»)
+      const out = uk ? norm(uk) : w.length >= 7 ? w.slice(0, -2) : w.length >= 5 ? w.slice(0, -1) : w
       return out.split(' ')
     })
 }
@@ -153,12 +154,17 @@ function searchStems(name: string): string[] {
  * Главное слово должно стоять в начале названия товара («Яйця курячі…», а не «Макарони з яйцями»).
  * Среди подходящих — дешевле за кг/л, иначе по цене.
  */
+/** Товары, которые похожи по названию, но это не то, что ищут («Яйце шоколадне», «Тістечко Сиркове»), — если их не спрашивали явно. */
+const LOOKALIKE = /шоколад|перепел|тістеч|сирок|сирков|чіпс|з сюрпризом|кінд|kinder/
+
 export function promoMatches<T extends PromoLite>(name: string, promos: T[]): T[] {
   const stemsQ = searchStems(name)
   if (!stemsQ.length) return []
+  const askedLookalike = LOOKALIKE.test(norm(name))
   const found = promos.filter((p) => {
     if (!FOOD_CATEGORIES.has(p.c) || p.s === 'other') return false
     const t = norm(p.t)
+    if (!askedLookalike && LOOKALIKE.test(t)) return false
     const head = t.split(/[^a-zа-я0-9]+/).filter(Boolean).slice(0, 2).join(' ')
     return head.startsWith(stemsQ[0]) || head.includes(' ' + stemsQ[0]) ? stemsQ.every((w) => t.includes(w)) : false
   })
