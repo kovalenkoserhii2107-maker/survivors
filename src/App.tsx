@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { WifiOff } from 'lucide-react'
+import { RefreshCw, WifiOff } from 'lucide-react'
 import { useAuth } from './auth/AuthProvider'
 import { LoginScreen } from './auth/LoginScreen'
 import { BottomNav } from './components/BottomNav'
 import { useI18n } from './i18n'
 import { useOnline } from './lib/hooks'
+import { applyUpdate, useUpdates } from './lib/updates'
 import { DebtsPage } from './pages/DebtsPage'
 import { FoodPage } from './pages/food/FoodPage'
 import { ListPage } from './pages/food/ListPage'
@@ -54,6 +55,25 @@ function OfflineBanner() {
   )
 }
 
+/** Новая версия скачана, а вы в процессе работы — плашка над нижним меню. В фоне обновится само. */
+function UpdateBanner() {
+  const { status } = useUpdates()
+  const { t } = useI18n()
+  if (status !== 'ready' && status !== 'applying') return null
+  return (
+    <div className="fixed inset-x-0 bottom-[calc(57px+env(safe-area-inset-bottom))] z-30 flex justify-center px-4">
+      <button
+        type="button"
+        onClick={applyUpdate}
+        className="flex items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-[15px] font-semibold text-bg shadow-[0_4px_20px_rgba(0,0,0,0.25)] active:opacity-70"
+      >
+        <RefreshCw size={16} strokeWidth={2.5} className={status === 'applying' ? 'animate-spin' : ''} />
+        {status === 'applying' ? t.settings.updating : t.settings.updateReady}
+      </button>
+    </div>
+  )
+}
+
 export default function App() {
   const { status } = useAuth()
 
@@ -64,6 +84,7 @@ export default function App() {
     <HashRouter>
       <ScrollToTop />
       <OfflineBanner />
+      <UpdateBanner />
       {/* отступ снизу = высота нижней навигации + полоска «Домой» */}
       <main className="mx-auto max-w-xl pb-[calc(49px+env(safe-area-inset-bottom))]">
         <Routes>

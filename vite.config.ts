@@ -8,12 +8,18 @@ export default defineConfig({
   base: './',
   define: {
     __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.0.0'),
+    // номер сборки (коммит) и время — видно в «Ещё», чтобы понять, свежая ли версия на телефоне
+    __BUILD_ID__: JSON.stringify((process.env.GITHUB_SHA ?? 'local').slice(0, 7)),
+    __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
   },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
+      // Новая версия ставится сразу после скачивания; когда перезапустить экран,
+      // решает src/lib/updates.ts (частые проверки, перезапуск в безопасный момент)
       registerType: 'autoUpdate',
+      injectRegister: false,
       includeAssets: ['favicon-32x32.png', 'apple-touch-icon-180x180.png', 'logo.svg'],
       manifest: {
         id: 'survivors',
@@ -38,6 +44,7 @@ export default defineConfig({
         // Кешируем весь интерфейс — приложение открывается без интернета
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,webmanifest}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
             // Акции: сначала сеть, без сети — последняя сохранённая версия
@@ -51,5 +58,18 @@ export default defineConfig({
   ],
   build: {
     chunkSizeWarningLimit: 1500,
+    rolldownOptions: {
+      output: {
+        // Библиотеки меняются редко — в отдельных файлах с постоянным именем.
+        // При обновлении телефон скачивает только код самого приложения, а не 1,3 МБ целиком.
+        codeSplitting: {
+          groups: [
+            { name: 'firebase', test: /node_modules[\\/](firebase|@firebase|idb)[\\/]/ },
+            { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/ },
+            { name: 'icons', test: /node_modules[\\/]lucide-react[\\/]/ },
+          ],
+        },
+      },
+    },
   },
 })

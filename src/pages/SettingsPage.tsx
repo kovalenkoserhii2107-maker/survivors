@@ -12,6 +12,7 @@ import { downloadJson, exportAll, importAll } from '../lib/backup'
 import { formatDateTime, formatDay, formatMoney } from '../lib/format'
 import { useLiveCollection } from '../lib/hooks'
 import { saveIncome, saveSettings } from '../features/debts/data'
+import { BUILD, applyUpdate, checkForUpdate, useUpdates, type UpdateStatus } from '../lib/updates'
 import { setMemberRole } from '../features/finance/ui'
 import type { AppSettings, Currency, Household, IncomeSource, Member, Secrets } from '../types/models'
 
@@ -40,7 +41,9 @@ export function SettingsPage() {
         <Row icon={<IconTile Icon={Smartphone} color="var(--gray)" />} title={t.settings.install} />
       </Group>
 
-      <Group footer={<span className="block text-center">SURVIVORS · {t.settings.version} {__APP_VERSION__}</span>}>
+      <AppVersionGroup />
+
+      <Group>
         <ActionRow tone="red" center onClick={signOut}>
           {t.auth.signOut}
         </ActionRow>
@@ -384,6 +387,46 @@ function RemindersGroup() {
           options={(['1', '2', '3'] as const).map((n) => ({ value: n, label: fmt(t.settings.daysBefore, { n }) }))}
         />
       </div>
+    </Group>
+  )
+}
+
+/** Версия на этом телефоне и ручная проверка обновлений. */
+function AppVersionGroup() {
+  const { t, locale } = useI18n()
+  const { status, lastCheck } = useUpdates()
+  const built = new Date(BUILD.time)
+  const statusText: Record<UpdateStatus, string> = {
+    idle: '',
+    checking: t.settings.updChecking,
+    latest: t.settings.updLatest,
+    ready: t.settings.updateReady,
+    applying: t.settings.updating,
+    offline: t.settings.updOffline,
+    error: t.settings.updError,
+  }
+  return (
+    <Group
+      header={t.settings.appVersion}
+      footer={
+        <>
+          {t.settings.updHint}
+          {lastCheck ? ` ${t.settings.updLastCheck} ${formatDateTime(new Date(lastCheck), locale)}.` : ''}
+        </>
+      }
+    >
+      <Row
+        title={`SURVIVORS ${BUILD.version}`}
+        subtitle={`${t.settings.build} ${BUILD.id} · ${formatDateTime(built, locale)}`}
+        detail={statusText[status] ? <span className={status === 'latest' ? 'text-green' : status === 'error' ? 'text-red' : undefined}>{statusText[status]}</span> : undefined}
+      />
+      {status === 'ready' ? (
+        <ActionRow onClick={applyUpdate}>{t.settings.updateNow}</ActionRow>
+      ) : (
+        <ActionRow onClick={() => checkForUpdate()} disabled={status === 'checking' || status === 'applying'}>
+          {t.settings.updCheck}
+        </ActionRow>
+      )}
     </Group>
   )
 }
