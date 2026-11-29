@@ -129,7 +129,13 @@ export function DebtPage() {
                   subtitle={fmt(t.debt.feePerMonth, { pct: c.monthlyFeePct.toFixed(1).replace('.', ',') })}
                   detail={<span className="text-red">{`${formatMoney(c.overpay, locale, stored.currency)} · ${Math.round(c.overpayPct)}%`}</span>}
                 />
-                {c.overpayLeft >= 1 && <Row title={t.debt.overpayLeft} detail={formatMoney(c.overpayLeft, locale, stored.currency)} />}
+                {c.overpayLeft >= 1 && (
+                  <Row
+                    title={t.debt.overpayLeft}
+                    subtitle={stored.feeKeptOnEarlyRepay ? t.debt.feeKept : undefined}
+                    detail={formatMoney(c.overpayLeft, locale, stored.currency)}
+                  />
+                )}
               </>
             )
           })()}

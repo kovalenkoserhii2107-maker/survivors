@@ -119,6 +119,8 @@ export interface Debt {
   totalPayments?: number
   /** рассрочка списывается с этой кредитки (Monobank) */
   parentDebtId?: string
+  /** рассрочка: досрочное погашение не отменяет комиссию (Monobank) — гасить раньше нет смысла */
+  feeKeptOnEarlyRepay?: boolean
   /** кредитка: обязательный платёж не меньше процентов + комиссий рассрочек (условия Monobank) */
   minIncludesFees?: boolean
   /** условия банка простыми словами */

@@ -258,7 +258,12 @@ export function DebtsPage() {
         return (
           <Group
             key={kind}
-            footer={overpayLeft >= 1 ? fmt(t.debts.installmentsOverpay, { sum: money(overpayLeft) }) : undefined}
+            footer={
+              overpayLeft >= 1
+                ? fmt(t.debts.installmentsOverpay, { sum: money(overpayLeft) }) +
+                  (list.some((d) => d.feeKeptOnEarlyRepay) ? ' ' + t.debts.installmentsFeeKept : '')
+                : undefined
+            }
             header={
               <span className="flex justify-between">
                 <span>{t.kinds[kind]}</span>
