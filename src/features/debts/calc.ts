@@ -204,6 +204,46 @@ export function freePerDay(cashNow: number, dueBeforeIncomeUah: number, today: s
   return { perDay: left / days, days, left }
 }
 
+export interface CashTx {
+  date: string
+  type: 'expense' | 'income' | 'transfer' | 'debt_payment'
+  amountUah: number
+  counterpart?: boolean
+  /** когда операцию записали (мс) */
+  createdMs?: number
+}
+
+/**
+ * «Можно тратить сегодня» с учётом трат.
+ * 1. Остаток сейчас ≈ введённый остаток + доходы − траты − платежи по долгам, записанные после ввода.
+ * 2. Остаток на утро = остаток сейчас + сегодняшние траты (как будто ещё не тратили).
+ * 3. Дневной бюджет = (остаток на утро − обязательные платежи до зарплаты) / дней до зарплаты.
+ * 4. Осталось на сегодня = дневной бюджет − сегодняшние траты.
+ */
+export function spendToday(p: {
+  cashNow: number
+  cashAtMs: number
+  cashDate: string
+  txs: CashTx[]
+  today: string
+  incomeDate: string
+  dueBeforeIncomeUah: number
+}): { perDay: number; spent: number; left: number; days: number; cashEstimate: number } {
+  let flow = 0
+  let spent = 0
+  for (const x of p.txs) {
+    if (x.counterpart || x.type === 'transfer') continue
+    if (x.type === 'expense' && x.date === p.today) spent += x.amountUah
+    const after = x.date >= p.cashDate && (x.createdMs ?? 0) > p.cashAtMs
+    if (!after) continue
+    flow += x.type === 'income' ? x.amountUah : -x.amountUah
+  }
+  const cashEstimate = p.cashNow + flow
+  const days = Math.max(1, daysBetween(p.today, p.incomeDate))
+  const perDay = (cashEstimate + spent - p.dueBeforeIncomeUah) / days
+  return { perDay, spent, left: perDay - spent, days, cashEstimate }
+}
+
 /* ───────────── План погашения ───────────── */
 
 export interface PlanOptions {

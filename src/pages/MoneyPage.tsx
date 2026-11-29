@@ -6,8 +6,8 @@ import { ActionRow, Group, IconTile, Page, Row, Segmented } from '../components/
 import { formatDay, formatMoney, formatMonth } from '../lib/format'
 import { useLiveCollection } from '../lib/hooks'
 import type { DebtArchiveItem, DebtKind } from '../types/models'
-import { addMonths, isOpen, toUah, ym } from '../features/debts/calc'
-import { useDebtSubtitle, useDebtsModel } from '../features/debts/model'
+import { addMonths, isOpen, plannedPayment, toUah, ym } from '../features/debts/calc'
+import { useDebtsModel } from '../features/debts/model'
 import { budgetForecast, goalPlan, monthSummary } from '../features/finance/calc'
 import { addToGoal, limitsFor, useFinanceData } from '../features/finance/data'
 import { CategoryIcon, QuickAddSheet, TxRow, dayHeader, useCategoryName } from '../features/finance/ui'
@@ -51,51 +51,160 @@ export function MoneyPage() {
 }
 
 const KIND_ORDER: DebtKind[] = ['credit_card', 'installment', 'mortgage', 'loan', 'personal']
+const KIND_COLOR: Record<DebtKind, string> = {
+  credit_card: 'var(--red)',
+  installment: 'var(--orange)',
+  mortgage: 'var(--indigo)',
+  loan: 'var(--teal)',
+  personal: 'var(--gray)',
+}
+
+/** Полоска: сколько ещё осталось (заполнено) из всего. */
+function Bar({ value, color, className = '' }: { value: number; color: string; className?: string }) {
+  return (
+    <span className={`block h-2 overflow-hidden rounded-full bg-surface-2 ${className}`}>
+      <span className="block h-full rounded-full" style={{ width: `${Math.max(0.02, Math.min(1, value)) * 100}%`, background: color }} />
+    </span>
+  )
+}
 
 function Debts() {
   const { t, fmt, locale } = useI18n()
   const navigate = useNavigate()
   const m = useDebtsModel()
-  const subtitle = useDebtSubtitle()
   const archive = useLiveCollection<DebtArchiveItem>('debtArchive')
   const money = (v: number) => formatMoney(v, locale)
   const open = m.debts.filter(isOpen)
   const closed = m.debts.filter((d) => !isOpen(d))
+  const uah = (d: (typeof open)[number]) => toUah(d.balance, d.currency, m.rates)
+
+  // с чего начинали: самый ранний снимок (общий и по каждому долгу)
+  const first = m.snapshots[0]
+  const startTotal = Math.max(first?.totalUah ?? 0, m.totalUah)
+  const paidTotal = Math.max(0, startTotal - m.totalUah)
+  const startOf = (id: string, bal: number) => Math.max(bal, ...m.snapshots.map((s) => s.byDebt?.[id] ?? 0))
+  const monthly = open.reduce((a, d) => a + toUah(plannedPayment(d), d.currency, m.rates), 0)
+
+  const byKind = KIND_ORDER.map((kind) => {
+    const list = open.filter((d) => d.kind === kind).sort((a, b) => uah(b) - uah(a))
+    return { kind, list, sum: list.reduce((a, d) => a + uah(d), 0) }
+  }).filter((g) => g.list.length)
+
+  /** подпись и заполнение полоски для одного долга */
+  const progress = (d: (typeof open)[number]) => {
+    const close = m.planResult.perDebt[d.id]?.closeMonth
+    const closeText = close ? fmt(t.money.closeBy, { month: formatMonth(close, locale) }) : ''
+    if (d.kind === 'credit_card' && d.limit) {
+      const over = d.balance > d.limit
+      return {
+        value: d.balance / d.limit,
+        color: over ? 'var(--red)' : KIND_COLOR.credit_card,
+        text: over
+          ? fmt(t.money.overLimit, { sum: formatMoney(d.balance - d.limit, locale, d.currency) })
+          : fmt(t.money.ofLimit, { pct: Math.round((d.balance / d.limit) * 100), limit: formatMoney(d.limit, locale, d.currency) }),
+        close: closeText,
+      }
+    }
+    const pay = plannedPayment(d)
+    if (d.kind === 'installment' && d.totalPayments && pay > 0) {
+      const left = Math.min(d.totalPayments, Math.ceil(d.balance / pay - 0.01))
+      return {
+        value: left / d.totalPayments,
+        color: KIND_COLOR.installment,
+        text: fmt(t.money.paymentsLeft, { left, total: d.totalPayments, sum: formatMoney(pay, locale, d.currency) }),
+        close: d.endDate ? fmt(t.money.closeBy, { month: formatMonth(d.endDate.slice(0, 7), locale) }) : closeText,
+      }
+    }
+    const start = startOf(d.id, uah(d))
+    const paid = start - uah(d)
+    return {
+      value: start > 0 ? uah(d) / start : 1,
+      color: KIND_COLOR[d.kind],
+      text: paid > 0.5 ? fmt(t.money.paidSoFar, { sum: money(paid) }) : pay > 0 ? fmt(t.money.perMonth, { sum: formatMoney(pay, locale, d.currency) }) : t.money.noSchedule,
+      close: closeText,
+    }
+  }
 
   return (
     <>
-      <div className="-mb-4 flex items-baseline justify-between px-1">
-        <span className="text-[15px] text-muted">{fmt(t.money.interest, { sum: money(m.interestUah) })}</span>
-        <span className="tabular text-[22px] font-bold">{money(m.totalUah)}</span>
-      </div>
+      {/* Итог: сколько осталось, из чего состоит, когда свобода */}
+      <section className="flex flex-col gap-4 rounded-[22px] bg-surface p-4">
+        <div>
+          <p className="text-[15px] text-muted">{t.money.leftToPay}</p>
+          <p className="tabular text-[34px] font-extrabold leading-tight tracking-[-1px]">{m.loading ? '—' : money(m.totalUah)}</p>
+          {paidTotal > 0.5 && first && (
+            <p className="text-[14px] font-semibold text-green">
+              {fmt(t.money.paidSince, { sum: money(paidTotal), month: formatMonth(first.month, locale) })}
+            </p>
+          )}
+        </div>
 
-      {KIND_ORDER.map((kind) => {
-        const list = open.filter((d) => d.kind === kind)
-        if (!list.length) return null
-        const sum = list.reduce((a, d) => a + toUah(d.balance, d.currency, m.rates), 0)
-        return (
-          <Group
-            key={kind}
-            header={
-              <span className="flex justify-between">
-                <span>{t.kinds[kind]}</span>
-                <span className="tabular normal-case">{money(sum)}</span>
-              </span>
-            }
-          >
-            {list.map((d) => (
-              <Row
-                key={d.id}
-                title={<span className="truncate">{d.name}</span>}
-                subtitle={<span className="text-[13px]">{subtitle(d)}</span>}
-                detail={<span className={d.limit && d.balance > d.limit ? 'text-red' : 'text-ink'}>{formatMoney(d.balance, locale, d.currency)}</span>}
-                chevron
-                onClick={() => navigate(`/debts/${d.id}`)}
-              />
-            ))}
-          </Group>
-        )
-      })}
+        {m.totalUah > 0 && (
+          <div className="flex flex-col gap-2.5">
+            <span className="flex h-3 gap-[3px] overflow-hidden rounded-full">
+              {byKind.map((g) => (
+                <span key={g.kind} className="h-full first:rounded-l-full last:rounded-r-full" style={{ width: `${(g.sum / m.totalUah) * 100}%`, background: KIND_COLOR[g.kind] }} />
+              ))}
+            </span>
+            <span className="flex flex-col gap-1.5">
+              {byKind.map((g) => (
+                <span key={g.kind} className="flex items-center gap-2 text-[14px]">
+                  <span className="size-2.5 shrink-0 rounded-full" style={{ background: KIND_COLOR[g.kind] }} />
+                  <span className="flex-1 text-muted">{t.kinds[g.kind]}</span>
+                  <span className="tabular font-semibold">{money(g.sum)}</span>
+                  <span className="tabular w-10 text-right text-faint">{Math.round((g.sum / m.totalUah) * 100)}%</span>
+                </span>
+              ))}
+            </span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-3 gap-2 border-t border-line pt-3">
+          <div>
+            <p className="text-[12px] text-muted">{t.money.monthly}</p>
+            <p className="tabular text-[16px] font-bold">{money(monthly)}</p>
+          </div>
+          <div>
+            <p className="text-[12px] text-muted">{t.money.interestShort}</p>
+            <p className="tabular text-[16px] font-bold text-red">{money(m.interestUah)}</p>
+          </div>
+          <div>
+            <p className="text-[12px] text-muted">{t.money.freedomShort}</p>
+            <p className="text-[16px] font-bold text-blue">{m.planResult.freedomMonth ? formatMonth(m.planResult.freedomMonth, locale) : '—'}</p>
+          </div>
+        </div>
+      </section>
+
+      {byKind.map(({ kind, list, sum }) => (
+        <Group
+          key={kind}
+          header={
+            <span className="flex justify-between">
+              <span>{t.kinds[kind]}</span>
+              <span className="tabular normal-case">{money(sum)}</span>
+            </span>
+          }
+        >
+          {list.map((d) => {
+            const p = progress(d)
+            return (
+              <Row key={d.id} chevron onClick={() => navigate(`/debts/${d.id}`)}>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="truncate font-semibold">{d.name}</span>
+                    <span className={`tabular shrink-0 font-bold ${p.color === 'var(--red)' && d.limit && d.balance > d.limit ? 'text-red' : ''}`}>{formatMoney(d.balance, locale, d.currency)}</span>
+                  </span>
+                  <Bar value={p.value} color={p.color} className="my-2" />
+                  <span className="flex justify-between gap-2 text-[13px] leading-[18px] text-muted">
+                    <span className="truncate">{p.text}</span>
+                    <span className="shrink-0">{p.close}</span>
+                  </span>
+                </span>
+              </Row>
+            )
+          })}
+        </Group>
+      ))}
 
       <Group>
         <Row icon={<IconTile Icon={ChartLine} color="var(--green)" />} title={t.debts.plan} detail={m.plan.strategy === 'avalanche' ? t.plan.avalanche : t.plan.snowball} chevron onClick={() => navigate('/plan')} />

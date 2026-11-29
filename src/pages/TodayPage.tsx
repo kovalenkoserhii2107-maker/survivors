@@ -6,8 +6,9 @@ import { useI18n } from '../i18n'
 import { Button, Group, Page, Row } from '../components/ui'
 import { formatDay, formatMoney, formatMonth } from '../lib/format'
 import { useLiveCollection } from '../lib/hooks'
-import type { Account } from '../types/models'
-import { dueDateIn, freePerDay, nextIncome, parseYmd, type WithId } from '../features/debts/calc'
+import { where } from 'firebase/firestore'
+import type { Account, Transaction } from '../types/models'
+import { dueDateIn, nextIncome, parseYmd, spendToday, ymd, type WithId } from '../features/debts/calc'
 import { setCashNow, useMonthlySnapshot } from '../features/debts/data'
 import { PaymentRow, useDebtsModel, useWarningText } from '../features/debts/model'
 import { QuickAddSheet } from '../features/finance/ui'
@@ -33,7 +34,15 @@ export function TodayPage() {
   const income = nextIncome(incomes, today)
   const cash = settings?.cashNow
   const dueBeforeIncome = income ? items.filter((i) => i.status === 'planned' && i.dueDate < income.date).reduce((a, i) => a + i.amountUah, 0) : 0
-  const free = income && cash != null ? freePerDay(cash, dueBeforeIncome, today, income.date) : null
+  const cashAt = settings?.cashUpdatedAt?.toDate?.()
+  const cashDate = cashAt ? ymd(cashAt) : today
+  const since = cashDate < today ? cashDate : today
+  const recent = useLiveCollection<Transaction>('transactions', [where('date', '>=', since)], since)
+  const free = useMemo(() => {
+    if (!income || cash == null) return null
+    const txs = recent.data.map((x) => ({ date: x.date, type: x.type, amountUah: x.amountUah, counterpart: x.counterpart, createdMs: x.createdAt?.toMillis?.() ?? Date.now() }))
+    return spendToday({ cashNow: cash, cashAtMs: cashAt?.getTime() ?? 0, cashDate, txs, today, incomeDate: income.date, dueBeforeIncomeUah: dueBeforeIncome })
+  }, [income, cash, cashAt, cashDate, recent.data, today, dueBeforeIncome])
   const askCash = () => {
     const v = prompt(t.today.cashAsk, cash != null ? String(Math.round(cash)) : '')
     if (v == null) return
@@ -72,8 +81,19 @@ export function TodayPage() {
           <span className="block text-[17px] font-medium text-muted">{t.today.canSpend}</span>
           {free ? (
             <>
-              <span className={`tabular block text-[64px] font-extrabold leading-[1.05] tracking-[-2.5px] ${free.perDay < 0 ? 'text-red' : 'text-blue'}`}>{money(free.perDay)}</span>
-              <span className="mt-1 block text-[15px] text-muted">{fmt(t.today.untilIncome, { date: formatDay(income!.date, locale), days: free.days })}</span>
+              <span className={`tabular block text-[64px] font-extrabold leading-[1.05] tracking-[-2.5px] ${free.left < 0 ? 'text-red' : 'text-blue'}`}>{money(free.left)}</span>
+              {free.perDay > 0 && (
+                <span className="mt-3 block h-2 overflow-hidden rounded-full bg-surface-2">
+                  <span
+                    className={`block h-full rounded-full ${free.left < 0 ? 'bg-red' : 'bg-blue'}`}
+                    style={{ width: `${Math.max(0, Math.min(1, free.left / free.perDay)) * 100}%` }}
+                  />
+                </span>
+              )}
+              <span className="mt-2 block text-[15px] text-muted">
+                {free.spent > 0 ? fmt(t.today.spentOf, { spent: money(free.spent), budget: money(free.perDay) }) : fmt(t.today.budget, { budget: money(free.perDay) })}
+              </span>
+              <span className="block text-[15px] text-muted">{fmt(t.today.untilIncome, { date: formatDay(income!.date, locale), days: free.days })}</span>
             </>
           ) : (
             <span className="mt-2 block text-[20px] font-bold text-blue">{t.today.setCash}</span>
