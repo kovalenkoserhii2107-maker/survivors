@@ -46,7 +46,7 @@ export function AnalyticsPage() {
 
   if (!f.loading && f.txs.length === 0) {
     return (
-      <Page title={t.analytics.title} back={{ to: '/money?tab=spend', label: t.nav.money }}>
+      <Page title={t.analytics.title} back={{ to: '/money', label: t.nav.money }}>
         <Group>
           <Row title={<span className="text-muted">{t.analytics.noData}</span>} />
         </Group>
@@ -55,7 +55,7 @@ export function AnalyticsPage() {
   }
 
   return (
-    <Page title={t.analytics.title} back={{ to: '/money?tab=spend', label: t.nav.money }}>
+    <Page title={t.analytics.title} back={{ to: '/money', label: t.nav.money }}>
       <div className="flex items-center justify-between px-1">
         <span className="text-[20px] font-semibold capitalize">{formatMonth(month, locale)}</span>
         <span className="flex gap-4 text-blue">

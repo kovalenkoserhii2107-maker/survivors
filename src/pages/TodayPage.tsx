@@ -10,7 +10,7 @@ import { where } from 'firebase/firestore'
 import type { Account, Menu, Transaction } from '../types/models'
 import { dueDateIn, nextIncome, parseYmd, spendToday, ymd, type WithId } from '../features/debts/calc'
 import { setCashNow, useMonthlySnapshot } from '../features/debts/data'
-import { PaymentRow, useDebtsModel, useWarningText } from '../features/debts/model'
+import { PaymentRow, debtColor, useDebtsModel, useWarningText } from '../features/debts/model'
 import { QuickAddSheet } from '../features/finance/ui'
 
 /** Главный экран: сколько можно тратить сегодня, что скоро платить, когда свобода от долгов. */
@@ -59,8 +59,21 @@ export function TodayPage() {
   const upcoming = items.filter((i) => i.status === 'planned' && i.dueDate <= soon).slice(0, 4)
 
   // важное — одной строкой, подробности по нажатию
-  const alerts = warnings.filter((w) => w.level !== 'info' && w.code !== 'clarify' && w.code !== 'dueSoon')
+  // только то, что надо сделать: просроченный платёж или карта за лимитом. Советы по картам — на странице карты.
+  const alerts = warnings.filter((w) => w.code === 'overdue' || w.code === 'overLimit')
   const critical = alerts.some((w) => w.level === 'critical')
+  // прогресс: с самого раннего снимка долгов, платежи этого месяца, сколько месяцев до свободы
+  const startTotal = Math.max(snapshots[0]?.totalUah ?? 0, totalUah)
+  const paidTotal = Math.max(0, startTotal - totalUah)
+  const paidPct = startTotal > 0 ? Math.round((paidTotal / startTotal) * 100) : 0
+  const monthItems = items
+    .filter((i) => i.dueDate.startsWith(today.slice(0, 7)))
+    .sort((a, b) => (a.status === b.status ? a.dueDate.localeCompare(b.dueDate) : a.status === 'paid' ? -1 : 1))
+  const nextDue = monthItems.find((i) => i.status === 'planned')
+  const monthPaid = monthItems.filter((i) => i.status === 'paid')
+  const fm = planResult.freedomMonth
+  const now = parseYmd(today)
+  const monthsLeft = fm ? (Number(fm.slice(0, 4)) - now.getFullYear()) * 12 + Number(fm.slice(5, 7)) - 1 - now.getMonth() : 0
   const dateLine = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(parseYmd(today))
 
   return (
@@ -146,15 +159,39 @@ export function TodayPage() {
         ))}
       </Group>
 
-      {/* Свобода от долгов */}
-      <button type="button" onClick={() => navigate('/money')} className="flex items-center gap-4 rounded-[18px] bg-soft-green px-4 py-4 text-left active:opacity-80">
-        <span className="flex flex-1 flex-col gap-0.5">
-          <span className="text-[14px] text-muted">{t.today.freedom}</span>
-          <span className="text-[20px] font-extrabold text-blue">{planResult.freedomMonth ? formatMonth(planResult.freedomMonth, locale) : '—'}</span>
+      {/* Общий прогресс погашения долгов */}
+      <button type="button" onClick={() => navigate('/money?tab=debts')} className="flex flex-col gap-3 rounded-[18px] bg-surface px-4 py-4 text-left active:opacity-80">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="text-[17px] font-bold">{t.today.payoff}</span>
+          <span className="tabular text-[22px] font-extrabold" style={{ color: `color-mix(in srgb, ${debtColor(1 - paidPct / 100)} 78%, black)` }}>{m.loading ? '—' : `${paidPct}%`}</span>
         </span>
-        <span className="flex flex-col items-end gap-0.5">
-          <span className="text-[14px] text-muted">{t.today.left}</span>
-          <span className="tabular text-[17px] font-bold text-blue">{m.loading ? '—' : money(totalUah)}</span>
+        <span className="block h-3 overflow-hidden rounded-full bg-surface-2">
+          <span className="block h-full rounded-full" style={{ width: `${Math.max(2, paidPct)}%`, background: debtColor(1 - paidPct / 100) }} />
+        </span>
+        <span className="flex items-baseline justify-between gap-3 text-[14px]">
+          <span className="text-muted">{paidTotal > 0.5 ? fmt(t.today.payoffPaid, { sum: money(paidTotal) }) : t.today.payoffStart}</span>
+          <span className="tabular shrink-0 font-semibold">{fmt(t.today.payoffLeft, { sum: m.loading ? '—' : money(totalUah) })}</span>
+        </span>
+        {monthItems.length > 0 && (
+          <span className="flex flex-col gap-1.5 border-t border-line pt-3">
+            <span className="flex items-baseline justify-between gap-3 text-[14px]">
+              <span className="text-muted">{t.today.monthPays}</span>
+              <span className="tabular font-semibold">{fmt(t.today.monthPaysOf, { n: monthPaid.length, m: monthItems.length })}</span>
+            </span>
+            <span className="flex h-2 gap-[3px]">
+              {monthItems.map((i) => (
+                <span key={i.id} className={`h-full flex-1 rounded-full ${i.status === 'paid' ? 'bg-green' : i.dueDate < today ? 'bg-red' : 'bg-surface-2'}`} />
+              ))}
+            </span>
+            {nextDue && <span className="text-[13px] text-faint">{fmt(t.today.nextDue, { date: formatDay(nextDue.dueDate, locale) })}</span>}
+          </span>
+        )}
+        <span className="flex items-baseline justify-between gap-3 border-t border-line pt-3 text-[14px]">
+          <span className="text-muted">{t.today.freedom}</span>
+          <span className="font-bold text-blue">
+            {planResult.freedomMonth ? formatMonth(planResult.freedomMonth, locale) : '—'}
+            {monthsLeft > 0 && <span className="font-normal text-muted">{` · ${fmt(t.today.monthsLeft, { n: monthsLeft })}`}</span>}
+          </span>
         </span>
       </button>
 

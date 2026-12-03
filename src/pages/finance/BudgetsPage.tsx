@@ -42,7 +42,7 @@ export function BudgetsPage() {
   const total = Object.values(draft).reduce((a, v) => a + (Number(v.replace(',', '.')) || 0), 0)
 
   return (
-    <Page title={t.budget.title} back={{ to: '/money?tab=spend', label: t.nav.money }}>
+    <Page title={t.budget.title} back={{ to: '/money', label: t.nav.money }}>
       <Group footer={fmt(t.budget.hint, { month: formatMonth(month, locale) })}>
         <Row title={t.budget.total} detail={<span className="font-semibold text-ink">{formatMoney(total, locale)}</span>} />
       </Group>

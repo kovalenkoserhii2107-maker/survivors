@@ -6,7 +6,7 @@ import { formatDay, formatMoney, formatMonth } from '../lib/format'
 import type { Currency, Debt, DebtKind } from '../types/models'
 import { feeMinimum, installmentCost, isOpen, minPayment, monthlyInterest, ymd } from '../features/debts/calc'
 import { deleteDebt, saveDebt } from '../features/debts/data'
-import { PaymentRow, useDebtsModel } from '../features/debts/model'
+import { PaymentRow, useDebtsModel, useWarningText } from '../features/debts/model'
 import { useConfirm } from '../components/ActionSheet'
 
 const EMPTY: Debt = {
@@ -51,6 +51,9 @@ export function DebtPage() {
   const paidHistory = m.payments.filter((p) => p.debtId === id && p.status === 'paid').sort((a, b) => b.dueDate.localeCompare(a.dueDate))
   const nextPlanned = history.filter((i) => i.status === 'planned').slice(0, 3)
   const planInfo = m.planResult.perDebt[id]
+  const warningText = useWarningText(m.debts, m.today)
+  // советы по этой карте/кредиту (на главном экране их нет — там только срочное)
+  const tips = m.warnings.filter((w) => w.debtId === id && (w.code === 'limitForInterest' || w.code === 'minOnlyInterest' || w.code === 'overLimit'))
 
   const save = async () => {
     if (!form.name.trim()) return
@@ -91,7 +94,7 @@ export function DebtPage() {
   return (
     <Page
       title={isNew ? t.debt.newTitle : form.name || '…'}
-      back={{ to: '/money', label: t.nav.money }}
+      back={{ to: '/money?tab=debts', label: t.nav.money }}
       right={
         (dirty || isNew) && (
           <button onClick={save} disabled={saving || !form.name.trim()} className="font-semibold disabled:opacity-40">
@@ -100,6 +103,16 @@ export function DebtPage() {
         )
       }
     >
+      {!isNew && tips.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-[18px] bg-surface px-4 py-3.5">
+          {tips.map((w, i) => (
+            <p key={i} className="flex gap-2.5 text-[14px] leading-5">
+              <span className={`mt-1.5 size-2 shrink-0 rounded-full ${w.level === 'critical' ? 'bg-red' : 'bg-orange'}`} />
+              <span className="text-muted">{warningText(w)}</span>
+            </p>
+          ))}
+        </div>
+      )}
       {!isNew && stored && (
         <Group header={t.debt.calc}>
           <Row title={t.debt.balance} detail={<span className="font-semibold text-ink">{formatMoney(stored.balance, locale, stored.currency)}</span>} />

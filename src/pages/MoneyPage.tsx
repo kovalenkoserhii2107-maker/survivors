@@ -7,7 +7,7 @@ import { formatDay, formatMoney, formatMonth } from '../lib/format'
 import { useLiveCollection } from '../lib/hooks'
 import type { DebtArchiveItem, DebtKind } from '../types/models'
 import { addMonths, isOpen, plannedPayment, toUah, ym } from '../features/debts/calc'
-import { useDebtsModel } from '../features/debts/model'
+import { debtColor, useDebtsModel } from '../features/debts/model'
 import { budgetForecast, goalPlan, monthSummary } from '../features/finance/calc'
 import { addToGoal, limitsFor, useFinanceData } from '../features/finance/data'
 import { CategoryIcon, QuickAddSheet, TxRow, dayHeader, useCategoryName } from '../features/finance/ui'
@@ -19,7 +19,7 @@ export function MoneyPage() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const tab: Tab = params.get('tab') === 'spend' ? 'spend' : 'debts'
+  const tab: Tab = params.get('tab') === 'debts' ? 'debts' : 'spend'
   const [adding, setAdding] = useState(false)
 
   return (
@@ -38,10 +38,10 @@ export function MoneyPage() {
       <div className="-mt-2">
         <Segmented
           value={tab}
-          onChange={(v) => setParams(v === 'debts' ? {} : { tab: v }, { replace: true })}
+          onChange={(v) => setParams(v === 'spend' ? {} : { tab: v }, { replace: true })}
           options={[
-            { value: 'debts', label: t.money.debts },
             { value: 'spend', label: t.money.spend },
+            { value: 'debts', label: t.money.debts },
           ]}
         />
       </div>
@@ -59,30 +59,20 @@ const KIND_COLOR: Record<DebtKind, string> = {
   personal: 'var(--gray)',
 }
 
-/**
- * Полоска «сколько ещё осталось»: градиент от зелёного (почти закрыт) к красному (почти всё впереди).
- * Градиент растянут на всю ширину дорожки, поэтому короткая полоска — зелёная, длинная доходит до красного.
- */
+/** Полоска «сколько ещё осталось»: вся одного цвета, цвет зависит от доли. */
 function Bar({ value, over, className = '' }: { value: number; over?: boolean; className?: string }) {
   const v = Math.max(0.03, Math.min(1, value))
   const pct = Math.round(Math.min(1, value) * 100)
+  const color = over ? 'var(--red)' : debtColor(value)
   return (
     <span className={`flex items-center gap-2 ${className}`}>
       <span className="block h-2.5 flex-1 overflow-hidden rounded-full bg-surface-2">
-        <span
-          className="block h-full rounded-full"
-          style={
-            over
-              ? { width: '100%', background: 'var(--red)' }
-              : {
-                  width: `${v * 100}%`,
-                  backgroundImage: 'linear-gradient(90deg, var(--green), #d9a521 50%, var(--orange) 72%, var(--red))',
-                  backgroundSize: `${100 / v}% 100%`,
-                }
-          }
-        />
+        <span className="block h-full rounded-full transition-[width,background-color] duration-500" style={{ width: over ? '100%' : `${v * 100}%`, background: color }} />
       </span>
-      <span className={`tabular w-9 shrink-0 text-right text-[12px] font-bold ${over || pct >= 75 ? 'text-red' : pct >= 40 ? 'text-orange' : 'text-green'}`}>{pct}%</span>
+      {/* цифра того же цвета, чуть темнее — чтобы жёлтый читался на светлом фоне */}
+      <span className="tabular w-9 shrink-0 text-right text-[12px] font-bold" style={{ color: `color-mix(in srgb, ${color} 78%, black)` }}>
+        {pct}%
+      </span>
     </span>
   )
 }

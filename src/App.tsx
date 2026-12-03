@@ -96,7 +96,7 @@ export default function App() {
           <Route path="/debts/:id" element={<DebtPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/plan" element={<PlanPage />} />
-          <Route path="/finance" element={<Navigate to="/money?tab=spend" replace />} />
+          <Route path="/finance" element={<Navigate to="/money" replace />} />
           <Route path="/finance/tx/:id" element={<TxPage />} />
           <Route path="/finance/accounts" element={<AccountsPage />} />
           <Route path="/finance/accounts/:id" element={<AccountPage />} />

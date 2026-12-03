@@ -25,6 +25,25 @@ import {
 import { markPaid, unmarkPaid, useDebtsData } from './data'
 import { useConfirm } from '../../components/ActionSheet'
 
+
+/**
+ * Цвет полоски по тому, сколько ещё осталось (0…1): зелёный (мало) → жёлтый (половина) → красный (почти всё).
+ * Переход плавный: между опорными цветами — смесь.
+ */
+const STOPS: [number, number, number][] = [
+  [52, 199, 89], // зелёный
+  [255, 204, 0], // жёлтый
+  [255, 59, 48], // красный
+]
+export function debtColor(left: number): string {
+  const x = Math.max(0, Math.min(1, left)) * 2
+  const i = Math.min(1, Math.floor(x))
+  const k = x - i
+  const [a, b] = [STOPS[i], STOPS[i + 1]]
+  const c = a.map((v, j) => Math.round(v + (b[j] - v) * k))
+  return `rgb(${c.join(',')})`
+}
+
 /** Данные + все производные расчёты для экранов модуля «Долги». */
 export function useDebtsModel() {
   const data = useDebtsData()

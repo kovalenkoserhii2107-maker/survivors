@@ -43,7 +43,7 @@ export function CalendarPage() {
   }
 
   return (
-    <Page title={t.cal.title} back={{ to: '/money', label: t.nav.money }}>
+    <Page title={t.cal.title} back={{ to: '/money?tab=debts', label: t.nav.money }}>
       <section className="rounded-[22px] bg-surface p-3">
         <div className="mb-2 flex items-center justify-between px-1">
           <span className="text-[17px] font-semibold capitalize">{formatMonth(month, locale)}</span>
