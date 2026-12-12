@@ -14,8 +14,9 @@ import { useLiveCollection } from '../lib/hooks'
 import { saveIncome, saveSettings } from '../features/debts/data'
 import { BUILD, applyUpdate, checkForUpdate, useUpdates, type UpdateStatus } from '../lib/updates'
 import { setMemberRole } from '../features/finance/ui'
+import { migrateMonoToken } from '../features/import/monoTokens'
 import { FoodSettings } from './food/FoodSettings'
-import type { AppSettings, Currency, Household, IncomeSource, Member, Secrets } from '../types/models'
+import type { AppSettings, Currency, Debt, Household, IncomeSource, Member, Secrets } from '../types/models'
 
 export function SettingsPage() {
   const { t } = useI18n()
@@ -25,6 +26,7 @@ export function SettingsPage() {
       <FamilyGroup />
       <OwnCardsGroup />
       <IncomesGroup />
+      <SpendCardGroup />
       <CushionGroup />
       <RemindersGroup />
 
@@ -123,28 +125,41 @@ function OwnCardsGroup() {
   )
 }
 
-const KEY_FIELDS: { key: keyof Secrets; labelKey: 'keyMonobank'; Icon: typeof Landmark; color: string }[] = [
-  { key: 'monobankToken', labelKey: 'keyMonobank', Icon: Landmark, color: 'var(--teal)' },
+type KeyId = 'monoHusband' | 'monoWife'
+const KEY_FIELDS: { key: KeyId; labelKey: 'keyMonoHusband' | 'keyMonoWife'; Icon: typeof Landmark; color: string }[] = [
+  { key: 'monoHusband', labelKey: 'keyMonoHusband', Icon: Landmark, color: 'var(--teal)' },
+  { key: 'monoWife', labelKey: 'keyMonoWife', Icon: Landmark, color: 'var(--indigo)' },
 ]
 
 /** Ключи API: хранятся в households/family/private/secrets, доступ — только whitelist. */
 function KeysGroup() {
   const { t } = useI18n()
   const secrets = useLiveDoc<Secrets>(docRef('private', 'secrets'))
-  const [draft, setDraft] = useState<Secrets>({})
+  const [draft, setDraft] = useState<Partial<Record<KeyId, string>>>({})
   const [saved, setSaved] = useState(false)
 
+  // старый общий токен Monobank — это токен Сергея: переносим в monobankTokens.husband
+  const legacy = secrets.data?.monobankToken
+  const hasHusband = Boolean(secrets.data?.monobankTokens?.husband)
+  useEffect(() => {
+    if (legacy && !hasHusband) migrateMonoToken(legacy).catch(() => {})
+  }, [legacy, hasHusband])
+
+  const isSet = (key: KeyId) => Boolean(key === 'monoHusband' ? secrets.data?.monobankTokens?.husband || legacy : secrets.data?.monobankTokens?.wife)
   const changes = Object.fromEntries(
     Object.entries(draft)
       .filter(([, v]) => v && v.trim())
       .map(([k, v]) => [k, v!.trim()]),
-  )
+  ) as Partial<Record<KeyId, string>>
   const hasChanges = Object.keys(changes).length > 0
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!hasChanges) return
-    await setDoc(docRef('private', 'secrets'), changes, { merge: true })
+    const tokens: Secrets['monobankTokens'] = {}
+    if (changes.monoHusband) tokens.husband = changes.monoHusband
+    if (changes.monoWife) tokens.wife = changes.monoWife
+    await setDoc(docRef('private', 'secrets'), { monobankTokens: tokens }, { merge: true })
     setDraft({})
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
@@ -152,25 +167,22 @@ function KeysGroup() {
 
   return (
     <form onSubmit={onSubmit}>
-      <Group header={t.settings.keys} footer={t.settings.keysHint}>
-        {KEY_FIELDS.map(({ key, labelKey, Icon, color }) => {
-          const isSet = Boolean(secrets.data?.[key])
-          return (
-            <Row key={key} icon={<IconTile Icon={Icon} color={color} />}>
-              <label className="flex min-w-0 flex-1 items-center gap-3">
-                <span className="shrink-0">{t.settings[labelKey]}</span>
-                <input
-                  type="password"
-                  autoComplete="off"
-                  value={draft[key] ?? ''}
-                  onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
-                  placeholder={isSet ? `${t.settings.keySet} ✓` : t.settings.keyNotSet}
-                  className={`min-w-0 flex-1 bg-transparent text-right outline-none ${isSet ? 'placeholder:text-green' : 'placeholder:text-faint'}`}
-                />
-              </label>
-            </Row>
-          )
-        })}
+      <Group header={t.settings.keys} footer={`${t.settings.keysHint} ${t.settings.keyMonoHint}`}>
+        {KEY_FIELDS.map(({ key, labelKey, Icon, color }) => (
+          <Row key={key} icon={<IconTile Icon={Icon} color={color} />}>
+            <label className="flex min-w-0 flex-1 items-center gap-3">
+              <span className="shrink-0">{t.settings[labelKey]}</span>
+              <input
+                type="password"
+                autoComplete="off"
+                value={draft[key] ?? ''}
+                onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+                placeholder={isSet(key) ? `${t.settings.keySet} ✓` : t.settings.keyNotSet}
+                className={`min-w-0 flex-1 bg-transparent text-right outline-none ${isSet(key) ? 'placeholder:text-green' : 'placeholder:text-faint'}`}
+              />
+            </label>
+          </Row>
+        ))}
         <ActionRow type="submit" disabled={!hasChanges && !saved}>
           {saved ? `✓ ${t.common.saved}` : t.common.save}
         </ActionRow>
@@ -308,6 +320,25 @@ function IncomesGroup() {
           onClick={() => edit(inc)}
         />
       ))}
+    </Group>
+  )
+}
+
+/** Кредитка «на жизнь»: её свободный лимит входит в «можно тратить сегодня». Резервные карты не считаем. */
+function SpendCardGroup() {
+  const { t } = useI18n()
+  const settings = useLiveDoc<AppSettings>(docRef('settings', 'app'))
+  const debts = useLiveCollection<Debt>('debts')
+  const cards = debts.data.filter((d) => d.kind === 'credit_card' && !d.closedAt)
+  if (!cards.length) return null
+  return (
+    <Group footer={t.settings.spendCardHint}>
+      <SelectField
+        label={t.settings.spendCard}
+        value={settings.data?.spendCardDebtId ?? ''}
+        onChange={(v) => saveSettings({ spendCardDebtId: v || (null as unknown as undefined) })}
+        options={[{ value: '', label: t.settings.spendCardNone }, ...cards.map((d) => ({ value: d.id, label: d.name }))]}
+      />
     </Group>
   )
 }

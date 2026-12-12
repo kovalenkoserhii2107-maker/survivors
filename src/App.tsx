@@ -26,6 +26,7 @@ import { CalendarPage } from './pages/CalendarPage'
 import { PlanPage } from './pages/PlanPage'
 import { DebtPage } from './pages/DebtPage'
 import { DebtArchivePage } from './pages/DebtArchivePage'
+import { FopDeclarationPage, FopSettingsPage } from './pages/FopPages'
 
 function Splash() {
   return (
@@ -96,6 +97,9 @@ export default function App() {
           <Route path="/debts/:id" element={<DebtPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/plan" element={<PlanPage />} />
+          <Route path="/fop" element={<Navigate to="/money?tab=fop" replace />} />
+          <Route path="/fop/settings" element={<FopSettingsPage />} />
+          <Route path="/fop/declaration" element={<FopDeclarationPage />} />
           <Route path="/finance" element={<Navigate to="/money" replace />} />
           <Route path="/finance/tx/:id" element={<TxPage />} />
           <Route path="/finance/accounts" element={<AccountsPage />} />

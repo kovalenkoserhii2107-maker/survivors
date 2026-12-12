@@ -41,12 +41,58 @@ export interface AppSettings {
   foodWeeklyBudget?: number
   dislikedFoods?: string[]
   preferences?: string[]
+  /** кредитка (id долга), с которой живём до аванса: её свободный лимит входит в «можно тратить» */
+  spendCardDebtId?: string
 }
 
 export interface Secrets {
   anthropicKey?: string
   geminiKey?: string
+  /** старый общий токен Monobank (переносится в monobankTokens.husband) */
   monobankToken?: string
+  /** личные токены Monobank: у каждого свой */
+  monobankTokens?: { husband?: string; wife?: string }
+}
+
+/* ───────────── ФОП ───────────── */
+
+export type FopTaxKind = 'single' | 'military' | 'esv'
+
+/** Настройки ФОП (settings/fop). Личные данные (ИНН, адрес) — только в базе, не в коде. */
+export interface FopSettings {
+  group: 'g3_5' | 'g3_3' | 'g2'
+  /** счёт ФОП в приложении */
+  accountId: string
+  /** счёт, куда откладываем на налоги */
+  taxAccountId?: string
+  /** сколько процентов каждого поступления откладывать; пусто — по умолчанию (ЕН + ВЗ + доля ЕСВ) */
+  reservePct?: number
+  /** дата регистрации ФОП: с неё начисляется ЕСВ (иначе — с первой операции по счёту ФОП) */
+  registered?: ISODate
+  /** с какой даты вести книгу и задачи «отложить» */
+  since?: ISODate
+  /** для декларации */
+  name?: string
+  tin?: string
+  address?: string
+  email?: string
+  phone?: string
+  /** код податкового органу (4 цифри, C_STI_ORIG) и назва */
+  stiCode?: string
+  stiName?: string
+  kved?: { code: string; name: string }[]
+}
+
+/** Задача «отложить на налоги» по одному поступлению (fopReserves/{id операции}). */
+export interface FopReserve {
+  txId: string
+  date: ISODate
+  income: number
+  pct: number
+  amount: number
+  done: boolean
+  doneBy?: string
+  doneAt?: Timestamp
 }
 
 export interface Account {
@@ -207,6 +253,10 @@ export interface Transaction {
   debtEffect?: number
   /** id платежа в календаре, который отметила эта операция */
   paymentId?: string
+  /** книга доходов ФОП: ручная отметка «доход» / «не доход» (иначе — автоматически) */
+  fopIncome?: boolean
+  /** уплата налога ФОП (иначе — по описанию платежа) */
+  fopTax?: FopTaxKind
   /** списание (true) или поступление (false) */
   outgoing?: boolean
   /** вторая сторона перевода между своими картами (уже учтён с другой карты) — в итоги не входит */

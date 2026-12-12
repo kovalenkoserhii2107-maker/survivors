@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, FileUp, Landmark, RefreshCw } from 'lucide-react'
 import { useI18n } from '../../i18n'
-import { ActionRow, Button, Group, IconTile, Page, Row, SelectField } from '../../components/ui'
+import { ActionRow, Button, Group, IconTile, Page, Row, Segmented, SelectField } from '../../components/ui'
 import { formatDay, formatMoney } from '../../lib/format'
 import { useLiveDoc } from '../../lib/hooks'
 import { docRef } from '../../lib/paths'
-import type { Secrets } from '../../types/models'
+import type { Account, Secrets } from '../../types/models'
+import { FOP_ACCOUNT_ID } from '../../features/fop/data'
+import { monoTokenFor } from '../../features/import/monoTokens'
 import { useDebtsData } from '../../features/debts/data'
 import { CATEGORIES } from '../../features/finance/categories'
 import { BANKS, BANK_BY_ID } from '../../features/finance/banks'
@@ -329,7 +331,10 @@ function MonoSync({ onLoaded }: { onLoaded: (list: (ParsedTx & { monoId: string 
   const [monoId, setMonoId] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const token = secrets.data?.monobankToken
+  // у каждого свой токен; по умолчанию — свой банк
+  const { myRole, whoLabel } = useFamily()
+  const [who, setWho] = useState<'husband' | 'wife'>(myRole === 'wife' ? 'wife' : 'husband')
+  const token = monoTokenFor(secrets.data, who)
 
   const fail = (e: unknown) => setError((e as Error).message === 'MONO_RATE_LIMIT' ? t.imp.monoWait : (e as Error).message)
 
@@ -358,6 +363,15 @@ function MonoSync({ onLoaded }: { onLoaded: (list: (ParsedTx & { monoId: string 
       const mono = accounts?.find((a) => a.id === monoId)
       const last4 = mono?.maskedPan[0]?.slice(-4)
       let acc = f.accounts.find((a) => a.monoAccountId === monoId) ?? f.accounts.find((a) => last4 && a.last4 === last4)
+      // счёт ФОП Тани в Monobank → счёт «ФОП» в приложении (создаём, если его ещё нет)
+      if (!acc && mono?.type === 'fop' && who === 'wife') {
+        acc = f.accounts.find((a) => a.id === FOP_ACCOUNT_ID)
+        if (!acc) {
+          const data: Account = { name: t.fop.title, bank: 'monobank', type: 'debit', owner: 'wife', currency: 'UAH', balance: mono.balance / 100, monoAccountId: monoId }
+          await saveAccount(FOP_ACCOUNT_ID, data)
+          acc = { id: FOP_ACCOUNT_ID, ...data }
+        }
+      }
       if (acc && !acc.monoAccountId) {
         const { id, ...rest } = acc
         await saveAccount(id, { ...rest, monoAccountId: monoId })
@@ -373,6 +387,21 @@ function MonoSync({ onLoaded }: { onLoaded: (list: (ParsedTx & { monoId: string 
 
   return (
     <Group header={t.imp.mono} footer={error ?? t.imp.monoHint}>
+      <div className="px-4 py-2.5">
+        <Segmented<'husband' | 'wife'>
+          value={who}
+          onChange={(v) => {
+            setWho(v)
+            setAccounts(null)
+            setMonoId('')
+            setError(null)
+          }}
+          options={[
+            { value: 'husband', label: whoLabel('husband') },
+            { value: 'wife', label: whoLabel('wife') },
+          ]}
+        />
+      </div>
       {!accounts && (
         <ActionRow icon={<RefreshCw size={20} />} onClick={loadAccounts} disabled={busy}>
           {t.imp.monoSync}

@@ -10,23 +10,25 @@ import { addMonths, isOpen, plannedPayment, toUah, ym } from '../features/debts/
 import { debtColor, useDebtsModel } from '../features/debts/model'
 import { budgetForecast, goalPlan, monthSummary } from '../features/finance/calc'
 import { addToGoal, limitsFor, useFinanceData } from '../features/finance/data'
+import { FopTab } from './FopPages'
 import { CategoryIcon, QuickAddSheet, TxRow, dayHeader, useCategoryName } from '../features/finance/ui'
 
-type Tab = 'debts' | 'spend'
+type Tab = 'debts' | 'spend' | 'fop'
 
 /** «Деньги»: долги и траты на одном экране с переключателем. */
 export function MoneyPage() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const tab: Tab = params.get('tab') === 'debts' ? 'debts' : 'spend'
+  const p = params.get('tab')
+  const tab: Tab = p === 'debts' || p === 'fop' ? p : 'spend'
   const [adding, setAdding] = useState(false)
 
   return (
     <Page
       title={t.money.title}
       action={
-        <button
+        tab !== 'fop' && <button
           onClick={() => (tab === 'debts' ? navigate('/debts/new') : setAdding(true))}
           className="mb-1.5 text-blue active:opacity-50"
           aria-label={tab === 'debts' ? t.debts.add : t.finance.add}
@@ -42,10 +44,11 @@ export function MoneyPage() {
           options={[
             { value: 'spend', label: t.money.spend },
             { value: 'debts', label: t.money.debts },
+            { value: 'fop', label: t.money.fop },
           ]}
         />
       </div>
-      {tab === 'debts' ? <Debts /> : <Spend adding={adding} setAdding={setAdding} />}
+      {tab === 'debts' ? <Debts /> : tab === 'fop' ? <FopTab /> : <Spend adding={adding} setAdding={setAdding} />}
     </Page>
   )
 }

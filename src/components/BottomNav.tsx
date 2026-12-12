@@ -5,7 +5,7 @@ import { useI18n } from '../i18n'
 /** Какие экраны подсвечивают какую вкладку */
 const SECTIONS: { to: string; match: RegExp }[] = [
   { to: '/', match: /^\/(more)?$/ },
-  { to: '/money', match: /^\/(money|debts|calendar|plan|finance)/ },
+  { to: '/money', match: /^\/(money|debts|calendar|plan|finance|fop)/ },
   { to: '/shop', match: /^\/(shop|food|promos)/ },
   { to: '/claude', match: /^\/claude/ },
 ]

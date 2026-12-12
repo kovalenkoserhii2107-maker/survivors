@@ -100,7 +100,7 @@ households/family                        { name, members: { email: {name, photoU
 │
 ├─ settings/app                          { payday: {husband: 10, wife: 25}, cushionTarget, rates: {USD, EUR, updatedAt},
 │                                          reminderDays: 2, family: {adults: 2, kids: 1}, foodWeeklyBudget, ... }
-├─ private/secrets                       { anthropicKey, geminiKey, monobankToken }   ← только whitelist
+├─ private/secrets                       { anthropicKey, geminiKey, monobankTokens: { husband, wife } }   ← только whitelist
 ├─ meta/ping                             { at, by }   ← тест синхронизации (Этап 1)
 │
 ├─ accounts/{id}        счета и карты    { name, bank, type: debit|credit|cash|savings, owner: husband|wife|shared,

@@ -29,6 +29,7 @@ export const COLLECTIONS = [
   'menus',
   'shoppingLists',
   'claudeLog',
+  'fopReserves',
 ] as const
 
 export type CollectionName = (typeof COLLECTIONS)[number] | 'private'

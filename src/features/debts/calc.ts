@@ -211,14 +211,59 @@ export interface CashTx {
   counterpart?: boolean
   /** когда операцию записали (мс) */
   createdMs?: number
+  accountId?: string
+  description?: string
+  categoryId?: string
+}
+
+/** Выходной (суббота, воскресенье) → первый рабочий день после. */
+export function nextWorkday(date: string): string {
+  const d = parseYmd(date)
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1)
+  return ymd(d)
 }
 
 /**
- * «Можно тратить сегодня» с учётом трат.
- * 1. Остаток сейчас ≈ введённый остаток + доходы − траты − платежи по долгам, записанные после ввода.
- * 2. Остаток на утро = остаток сейчас + сегодняшние траты (как будто ещё не тратили).
- * 3. Дневной бюджет = (остаток на утро − обязательные платежи до зарплаты) / дней до зарплаты.
- * 4. Осталось на сегодня = дневной бюджет − сегодняшние траты.
+ * Ближайший аванс или зарплата после сегодняшнего дня.
+ * Берём регулярные доходы «зарплата» и «аванс» с днём месяца (по умолчанию — 1-е и 15-е);
+ * если день выпадает на выходной — деньги придут в первый рабочий день после.
+ */
+export function nextPayday(incomes: WithId<IncomeSource>[], today: string): { date: string; name: string; kind: 'salary' | 'advance' | 'other' } | null {
+  const regular = incomes.filter((i) => !i.irregular && i.dayOfMonth)
+  const pay = regular.filter((i) => i.kind === 'salary' || i.kind === 'advance')
+  const list: { day: number; name: string; kind: 'salary' | 'advance' | 'other' }[] = (pay.length ? pay : regular).map((i) => ({
+    day: i.dayOfMonth!,
+    name: i.name,
+    kind: i.kind === 'salary' || i.kind === 'advance' ? i.kind : 'other',
+  }))
+  if (!list.length) list.push({ day: 1, name: '', kind: 'salary' }, { day: 15, name: '', kind: 'advance' })
+  const t = parseYmd(today)
+  let best: { date: string; name: string; kind: 'salary' | 'advance' | 'other' } | null = null
+  for (const inc of list) {
+    for (let i = -1; i < 3; i++) {
+      const [y, m0] = addMonths(t.getFullYear(), t.getMonth(), i)
+      const date = nextWorkday(dueDateIn(y, m0, inc.day))
+      if (date > today) {
+        if (!best || date < best.date) best = { date, name: inc.name, kind: inc.kind }
+        break
+      }
+    }
+  }
+  return best
+}
+
+/** Проценты и комиссии банка по кредиту — это не «потратили сегодня». */
+export const isBankCharge = (x: Pick<CashTx, 'description'>): boolean =>
+  /відсот|процент|interest|нарахован|штраф за пере|плата за кредит/i.test(x.description ?? '')
+
+/**
+ * «Можно тратить сегодня» — правило семьи.
+ * 1. Свободные деньги = свои деньги на дебетовых картах и наличными (введённый остаток + операции после ввода)
+ *    + свободный лимит кредитки, с которой живём до аванса (резервные кредитки не считаем).
+ * 2. Период — до ближайшего аванса или зарплаты (выходной → первый рабочий день после).
+ * 3. Дневной лимит = свободные деньги на начало дня / дней до денег. Неистраченное само переходит на завтра,
+ *    перерасход уменьшает следующие дни — потому что каждый день считаем заново от того, что осталось.
+ * 4. Проценты банка и платежи по долгам — не «потрачено сегодня».
  */
 export function spendToday(p: {
   cashNow: number
@@ -226,22 +271,27 @@ export function spendToday(p: {
   cashDate: string
   txs: CashTx[]
   today: string
-  incomeDate: string
-  dueBeforeIncomeUah: number
-}): { perDay: number; spent: number; left: number; days: number; cashEstimate: number } {
+  payday: string
+  /** свободный лимит кредитки «на жизнь» (лимит − долг), ₴ */
+  cardFree?: number
+  /** счета-кредитки: их операции меняют долг по карте, а не свои деньги */
+  creditAccountIds?: Set<string>
+}): { perDay: number; spent: number; left: number; days: number; cashEstimate: number; free: number } {
   let flow = 0
   let spent = 0
   for (const x of p.txs) {
     if (x.counterpart || x.type === 'transfer') continue
-    if (x.type === 'expense' && x.date === p.today) spent += x.amountUah
+    if (x.type === 'expense' && x.date === p.today && !isBankCharge(x)) spent += x.amountUah
+    if (x.accountId && p.creditAccountIds?.has(x.accountId)) continue
     const after = x.date >= p.cashDate && (x.createdMs ?? 0) > p.cashAtMs
     if (!after) continue
     flow += x.type === 'income' ? x.amountUah : -x.amountUah
   }
   const cashEstimate = p.cashNow + flow
-  const days = Math.max(1, daysBetween(p.today, p.incomeDate))
-  const perDay = (cashEstimate + spent - p.dueBeforeIncomeUah) / days
-  return { perDay, spent, left: perDay - spent, days, cashEstimate }
+  const free = cashEstimate + Math.max(0, p.cardFree ?? 0)
+  const days = Math.max(1, daysBetween(p.today, p.payday))
+  const perDay = Math.max(0, free + spent) / days
+  return { perDay, spent, left: perDay - spent, days, cashEstimate, free }
 }
 
 /* ───────────── План погашения ───────────── */

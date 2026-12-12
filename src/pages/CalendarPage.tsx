@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
-import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarPlus, ChevronLeft, ChevronRight, FileText, Landmark } from 'lucide-react'
 import { useI18n } from '../i18n'
-import { ActionRow, Group, Page, Row } from '../components/ui'
+import { ActionRow, Group, IconTile, Page, Row } from '../components/ui'
 import { formatDay, formatMoney, formatMonth } from '../lib/format'
 import { addMonths, daysInMonth, ym } from '../features/debts/calc'
 import { PaymentRow, useDebtsModel } from '../features/debts/model'
-import { buildIcs, downloadIcs } from '../features/debts/ics'
+import { buildIcs, downloadIcs, type IcsExtra } from '../features/debts/ics'
+import { fopDeadlines, type FopDeadline } from '../features/fop/calc'
+import { useFop } from '../features/fop/data'
 
 /** Календарь платежей: сетка месяца с точками + список платежей по дням. */
 export function CalendarPage() {
@@ -29,11 +31,33 @@ export function CalendarPage() {
   const cells: (number | null)[] = [...Array(firstWeekday).fill(null), ...Array.from({ length: daysInMonth(y, m0) }, (_, i) => i + 1)]
   const dayKey = (d: number) => `${month}-${String(d).padStart(2, '0')}`
 
+  // сроки ФОП: декларация, единый налог и ВЗ, ЕСВ
+  const fop = useFop(Number(today.slice(0, 4)), today)
+  const fopAll = useMemo(() => {
+    const y = Number(today.slice(0, 4))
+    return fopDeadlines(fop.settings.group, `${y - 1}-01-01`, `${y + 1}-12-31`, { [y - 1]: fop.years[0].quarters, [y]: fop.years[1].quarters })
+  }, [fop.settings.group, fop.years, today])
+  const fopTitle = (d: FopDeadline) => {
+    const period = fmt(t.fop[`period${d.q}` as 'period1'], { year: d.year })
+    if (d.kind === 'declaration') return fmt(t.fop.calendarDecl, { period })
+    // сумма ещё не известна (нет доходов / до регистрации) — только название
+    const sum = d.amount ? formatMoney(d.amount, locale) : ''
+    const title = d.kind === 'pay' ? fmt(t.fop.calendarPay, { period: fmt(t.fop.quarter, { q: d.q }) + ' ' + d.year, sum }) : fmt(t.fop.calendarEsv, { q: d.q, sum })
+    return sum ? title : title.replace(/:\s*$/, '')
+  }
+  const fopMonth = fopAll.filter((d) => d.date.startsWith(month))
+
   const shown = selected ? monthItems.filter((i) => i.dueDate === selected) : monthItems
   const byDate = shown.reduce<Record<string, typeof shown>>((acc, i) => ((acc[i.dueDate] ??= []).push(i), acc), {})
+  const fopShown = selected ? fopMonth.filter((d) => d.date === selected) : fopMonth
+  for (const d of fopShown) byDate[d.date] ??= []
+  const dates = Object.keys(byDate).sort()
 
   const exportIcs = () => {
-    const ics = buildIcs(items, debts, m.reminderDays, (i) => formatMoney(i.amount, locale, i.currency))
+    const extra: IcsExtra[] = fopAll
+      .filter((d) => d.date >= today)
+      .map((d) => ({ id: `fop-${d.kind}-${d.year}-${d.q}`, date: d.date, title: fopTitle(d), description: t.fop.title }))
+    const ics = buildIcs(items, debts, m.reminderDays, (i) => formatMoney(i.amount, locale, i.currency), extra)
     downloadIcs(ics)
   }
 
@@ -85,6 +109,7 @@ export function CalendarPage() {
                   {dayItems.length > 0 && (
                     <span className={`size-1.5 rounded-full ${overdue ? 'bg-red' : allPaid ? 'bg-green' : 'bg-orange'}`} />
                   )}
+                  {fopMonth.some((x) => x.date === key) && <span className="size-1.5 rounded-full bg-indigo" />}
                 </span>
               </button>
             )
@@ -98,16 +123,26 @@ export function CalendarPage() {
         <Row title={t.cal.left} detail={<span className="text-orange">{formatMoney(total - paid, locale)}</span>} />
       </Group>
 
-      {Object.keys(byDate).length === 0 && (
+      {dates.length === 0 && (
         <Group>
           <Row title={<span className="text-muted">{t.cal.nothing}</span>} />
         </Group>
       )}
-      {Object.entries(byDate).map(([date, list]) => (
+      {dates.map((date) => (
         <Group key={date} header={formatDay(date, locale, true)}>
-          {list.map((it) => (
+          {byDate[date].map((it) => (
             <PaymentRow key={it.id} item={it} debt={debtById.get(it.debtId)} today={today} showDate={false} />
           ))}
+          {fopShown
+            .filter((d) => d.date === date)
+            .map((d) => (
+              <Row
+                key={`${d.kind}-${d.year}-${d.q}`}
+                icon={<IconTile Icon={d.kind === 'declaration' ? FileText : Landmark} color="var(--indigo)" />}
+                title={fopTitle(d)}
+                subtitle={t.fop.title}
+              />
+            ))}
         </Group>
       ))}
 
