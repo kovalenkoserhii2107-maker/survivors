@@ -79,6 +79,7 @@ async function build(withClaude: boolean) {
       accountId: x.accountId,
       description: x.description,
       categoryId: x.categoryId,
+      who: x.who,
       createdMs: x.createdAt?.toMillis?.() ?? 0,
     })),
   })

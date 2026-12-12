@@ -10,6 +10,7 @@ import {
   dueDateIn,
   dueItems,
   isOpen,
+  expectedIncomes,
   nextPayday,
   parseYmd,
   plannedPayment,
@@ -82,10 +83,16 @@ export function homeSummary(i: HomeInput) {
   const creditAccountIds = new Set(i.accounts.filter((a) => a.type === 'credit').map((a) => a.id))
   const cash = settings?.cashNow
   const cashAt = settings?.cashUpdatedAt?.toDate?.()
+  // аванс, который ещё придёт до зарплаты, и неоплаченные платежи по долгам до неё
+  const expected = payday ? expectedIncomes(i.incomes, i.txs, today, payday.date, rates) : []
+  const expectedUah = expected.reduce((a, x) => a + x.amountUah, 0)
+  const dueUah = payday ? items.filter((x) => x.status === 'planned' && x.dueDate < payday.date).reduce((a, x) => a + x.amountUah, 0) : 0
   const spend =
     payday && cash != null
       ? {
-          ...spendToday({ cashNow: cash, cashAtMs: cashAt?.getTime() ?? 0, cashDate: cashAt ? ymd(cashAt) : today, txs: i.txs, today, payday: payday.date, cardFree, creditAccountIds }),
+          ...spendToday({ cashNow: cash, cashAtMs: cashAt?.getTime() ?? 0, cashDate: cashAt ? ymd(cashAt) : today, txs: i.txs, today, payday: payday.date, cardFree, creditAccountIds, adjust: expectedUah - dueUah }),
+          expectedUah,
+          dueUah,
           untilDate: payday.date,
           paydayKind: payday.kind,
           cardFree,

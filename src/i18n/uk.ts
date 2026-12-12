@@ -20,6 +20,8 @@ export const uk: Dict = {
     title: 'Сьогодні',
     canSpend: 'Можна витрачати сьогодні',
     untilAdvance: 'до авансу {date}, ще {days} дн.',
+    plusIncome: 'враховано аванс +{sum}',
+    minusDebts: 'платежі за боргами до зарплати −{sum}',
     untilIncome: 'до зарплати {date}, ще {days} дн.',
     budget: 'на день {budget}',
     spentOf: 'витрачено {spent} з {budget} на день',

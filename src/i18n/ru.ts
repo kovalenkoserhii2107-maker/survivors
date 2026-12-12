@@ -18,6 +18,8 @@ export const ru = {
     title: 'Сегодня',
     canSpend: 'Можно тратить сегодня',
     untilAdvance: 'до аванса {date}, ещё {days} дн.',
+    plusIncome: 'учтён аванс +{sum}',
+    minusDebts: 'платежи по долгам до зарплаты −{sum}',
     untilIncome: 'до зарплаты {date}, ещё {days} дн.',
     budget: 'на день {budget}',
     spentOf: 'потрачено {spent} из {budget} на день',

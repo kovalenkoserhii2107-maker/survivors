@@ -51,6 +51,7 @@ export function TodayPage() {
           accountId: x.accountId,
           description: x.description,
           categoryId: x.categoryId,
+          who: x.who,
           createdMs: x.createdAt?.toMillis?.() ?? Date.now(),
         })),
       }),
@@ -108,6 +109,11 @@ export function TodayPage() {
                 {free.spent > 0 ? fmt(t.today.spentOf, { spent: money(free.spent), budget: money(free.perDay) }) : fmt(t.today.budget, { budget: money(free.perDay) })}
               </span>
               <span className="block text-[15px] text-muted">{fmt(free.paydayKind === 'advance' ? t.today.untilAdvance : t.today.untilIncome, { date: formatDay(free.untilDate, locale), days: free.days })}</span>
+              {(free.expectedUah > 0 || free.dueUah > 0) && (
+                <span className="block text-[13px] text-faint">
+                  {[free.expectedUah > 0 && fmt(t.today.plusIncome, { sum: money(free.expectedUah) }), free.dueUah > 0 && fmt(t.today.minusDebts, { sum: money(free.dueUah) })].filter(Boolean).join(' · ')}
+                </span>
+              )}
             </>
           ) : (
             <span className="mt-2 block text-[20px] font-bold text-blue">{t.today.setCash}</span>
