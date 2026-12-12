@@ -323,11 +323,12 @@ async function readJson(url, fallback) {
 }
 
 async function main() {
-  // Расписание стоит на 04:00 и 05:00 UTC — работаем только в тот запуск, когда в Киеве 7 утра
+  // Расписание стоит на 04:00 и 05:00 UTC, но GitHub часто запускает с опозданием на много часов.
+  // Поэтому по расписанию собираем, если сегодня (по Киеву) ещё не собирали; второй запуск за день пропускаем.
   if (process.env.GITHUB_EVENT_NAME === 'schedule') {
-    const kyivHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', hour12: false }).format(new Date()))
-    if (kyivHour !== 7) {
-      console.log(`Сейчас в Киеве ${kyivHour}:00 — пропускаю (работаем в 07:00)`)
+    const last = await readJson(OUT, {})
+    if (last.date === TODAY) {
+      console.log(`Акции за ${TODAY} уже собраны — пропускаю`)
       return
     }
   }

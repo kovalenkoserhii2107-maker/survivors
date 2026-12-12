@@ -8,7 +8,9 @@ import { formatDay, formatMoney, formatMonth } from '../lib/format'
 import { useLiveCollection } from '../lib/hooks'
 import { where } from 'firebase/firestore'
 import type { Account, Menu, Transaction } from '../types/models'
-import { dueDateIn, nextIncome, parseYmd, spendToday, ymd, type WithId } from '../features/debts/calc'
+import { parseYmd, type WithId } from '../features/debts/calc'
+import { cashFrom, homeSummary } from '../features/home/summary'
+import { FopReserveNudge } from './FopPages'
 import { setCashNow, useMonthlySnapshot } from '../features/debts/data'
 import { PaymentRow, debtColor, useDebtsModel, useWarningText } from '../features/debts/model'
 import { QuickAddSheet } from '../features/finance/ui'
@@ -19,7 +21,7 @@ export function TodayPage() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const m = useDebtsModel()
-  const { debts, items, rates, today, settings, incomes, snapshots, planResult, warnings, totalUah } = m
+  const { debts, rates, today, settings, snapshots, planResult, totalUah } = m
   const warningText = useWarningText(debts, today)
   const accountsLive = useLiveCollection<Account>('accounts')
   const accounts = useMemo(() => (accountsLive.data as WithId<Account>[]).filter((a) => !a.archived), [accountsLive.data])
@@ -32,19 +34,29 @@ export function TodayPage() {
 
   useMonthlySnapshot(debts, rates, snapshots, !m.loading)
 
-  // сколько можно тратить в день до следующей зарплаты
-  const income = nextIncome(incomes, today)
+  // сколько можно тратить сегодня — общий расчёт (тот же, что у кухонного телевизора)
   const cash = settings?.cashNow
-  const dueBeforeIncome = income ? items.filter((i) => i.status === 'planned' && i.dueDate < income.date).reduce((a, i) => a + i.amountUah, 0) : 0
-  const cashAt = settings?.cashUpdatedAt?.toDate?.()
-  const cashDate = cashAt ? ymd(cashAt) : today
-  const since = cashDate < today ? cashDate : today
+  const since = cashFrom(settings, today)
   const recent = useLiveCollection<Transaction>('transactions', [where('date', '>=', since)], since)
-  const free = useMemo(() => {
-    if (!income || cash == null) return null
-    const txs = recent.data.map((x) => ({ date: x.date, type: x.type, amountUah: x.amountUah, counterpart: x.counterpart, createdMs: x.createdAt?.toMillis?.() ?? Date.now() }))
-    return spendToday({ cashNow: cash, cashAtMs: cashAt?.getTime() ?? 0, cashDate, txs, today, incomeDate: income.date, dueBeforeIncomeUah: dueBeforeIncome })
-  }, [income, cash, cashAt, cashDate, recent.data, today, dueBeforeIncome])
+  const home = useMemo(
+    () =>
+      homeSummary({
+        ...m,
+        accounts: accountsLive.data as WithId<Account>[],
+        txs: recent.data.map((x) => ({
+          date: x.date,
+          type: x.type,
+          amountUah: x.amountUah,
+          counterpart: x.counterpart,
+          accountId: x.accountId,
+          description: x.description,
+          categoryId: x.categoryId,
+          createdMs: x.createdAt?.toMillis?.() ?? Date.now(),
+        })),
+      }),
+    [m, accountsLive.data, recent.data],
+  )
+  const free = home.spend
   const askCash = () => {
     const v = prompt(t.today.cashAsk, cash != null ? String(Math.round(cash)) : '')
     if (v == null) return
@@ -52,28 +64,15 @@ export function TodayPage() {
     if (Number.isFinite(n)) setCashNow(n, user?.displayName?.split(' ')[0] ?? '').catch((e) => alert(e.message))
   }
 
-  // платежи на ближайшие 2 недели (и просроченные)
-  const td = parseYmd(today)
-  td.setDate(td.getDate() + 14)
-  const soon = dueDateIn(td.getFullYear(), td.getMonth(), td.getDate())
-  const upcoming = items.filter((i) => i.status === 'planned' && i.dueDate <= soon).slice(0, 4)
+  const upcoming = home.upcoming.slice(0, 4)
 
   // важное — одной строкой, подробности по нажатию
   // только то, что надо сделать: просроченный платёж или карта за лимитом. Советы по картам — на странице карты.
-  const alerts = warnings.filter((w) => w.code === 'overdue' || w.code === 'overLimit')
+  const alerts = home.warnings.filter((w) => w.code === 'overdue' || w.code === 'overLimit')
   const critical = alerts.some((w) => w.level === 'critical')
-  // прогресс: с самого раннего снимка долгов, платежи этого месяца, сколько месяцев до свободы
-  const startTotal = Math.max(snapshots[0]?.totalUah ?? 0, totalUah)
-  const paidTotal = Math.max(0, startTotal - totalUah)
-  const paidPct = startTotal > 0 ? Math.round((paidTotal / startTotal) * 100) : 0
-  const monthItems = items
-    .filter((i) => i.dueDate.startsWith(today.slice(0, 7)))
-    .sort((a, b) => (a.status === b.status ? a.dueDate.localeCompare(b.dueDate) : a.status === 'paid' ? -1 : 1))
+  const { paid: paidTotal, pct: paidPct, monthItems, monthsLeft } = home.payoff
   const nextDue = monthItems.find((i) => i.status === 'planned')
   const monthPaid = monthItems.filter((i) => i.status === 'paid')
-  const fm = planResult.freedomMonth
-  const now = parseYmd(today)
-  const monthsLeft = fm ? (Number(fm.slice(0, 4)) - now.getFullYear()) * 12 + Number(fm.slice(5, 7)) - 1 - now.getMonth() : 0
   const dateLine = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(parseYmd(today))
 
   return (
@@ -108,7 +107,7 @@ export function TodayPage() {
               <span className="mt-2 block text-[15px] text-muted">
                 {free.spent > 0 ? fmt(t.today.spentOf, { spent: money(free.spent), budget: money(free.perDay) }) : fmt(t.today.budget, { budget: money(free.perDay) })}
               </span>
-              <span className="block text-[15px] text-muted">{fmt(t.today.untilIncome, { date: formatDay(income!.date, locale), days: free.days })}</span>
+              <span className="block text-[15px] text-muted">{fmt(free.paydayKind === 'advance' ? t.today.untilAdvance : t.today.untilIncome, { date: formatDay(free.untilDate, locale), days: free.days })}</span>
             </>
           ) : (
             <span className="mt-2 block text-[20px] font-bold text-blue">{t.today.setCash}</span>
@@ -134,6 +133,8 @@ export function TodayPage() {
             ))}
         </div>
       )}
+
+      <FopReserveNudge />
 
       {draftMenu && (
         <button type="button" onClick={() => navigate('/food/menu')} className="-mt-2 flex items-center gap-3 rounded-[18px] bg-surface px-4 py-3.5 text-left active:opacity-70">
