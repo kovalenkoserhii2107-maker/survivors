@@ -1,19 +1,19 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ChevronDown, ChevronRight, Plus, Utensils } from 'lucide-react'
+import { ChevronDown, ChevronRight, Plus, Utensils, Wallet } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { useI18n } from '../i18n'
-import { Button, Group, Page, Row } from '../components/ui'
+import { Button, Group, IconTile, Page, Row } from '../components/ui'
 import { formatDay, formatMoney, formatMonth } from '../lib/format'
 import { useLiveCollection } from '../lib/hooks'
 import { where } from 'firebase/firestore'
 import type { Account, Menu, Transaction } from '../types/models'
 import { parseYmd, type WithId } from '../features/debts/calc'
-import { cashFrom, homeSummary } from '../features/home/summary'
+import { cashFrom, homeSummary, type HomeSummary } from '../features/home/summary'
 import { FopReserveNudge } from './FopPages'
 import { setCashNow, useMonthlySnapshot } from '../features/debts/data'
 import { PaymentRow, debtColor, useDebtsModel, useWarningText } from '../features/debts/model'
-import { QuickAddSheet } from '../features/finance/ui'
+import { QuickAddSheet, useFamily } from '../features/finance/ui'
 
 /** Главный экран: сколько можно тратить сегодня, что скоро платить, когда свобода от долгов. */
 export function TodayPage() {
@@ -124,6 +124,8 @@ export function TodayPage() {
         </Button>
       </div>
 
+      <OurMoney home={home} accounts={accounts} onFix={askCash} />
+
       {alerts.length > 0 && (
         <div className="-mt-2 overflow-hidden rounded-[18px] bg-surface">
           <button type="button" onClick={() => setShowAlerts((v) => !v)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:opacity-70">
@@ -204,5 +206,80 @@ export function TodayPage() {
 
       <QuickAddSheet open={adding} onClose={() => setAdding(false)} accounts={accounts} debts={debts} rates={rates} />
     </Page>
+  )
+}
+
+/** «Наши деньги»: сколько своих денег сейчас (из чего сложилось), остатки по счетам и свободный лимит кредиток. */
+function OurMoney({ home, accounts, onFix }: { home: HomeSummary; accounts: WithId<Account>[]; onFix: () => void }) {
+  const { t, fmt, locale } = useI18n()
+  const { whoLabel } = useFamily()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const spend = home.spend
+  if (!spend) return null
+  const money = (v: number) => formatMoney(v, locale)
+  const own = accounts.filter((a) => a.type !== 'credit').sort((a, b) => b.balance - a.balance)
+  const creditFree = home.credits.reduce((a, c) => a + c.free, 0)
+  return (
+    <section className="-mt-2 overflow-hidden rounded-[18px] bg-surface">
+      <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:opacity-70">
+        <IconTile Icon={Wallet} color="var(--green)" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{t.today.ourMoney}</span>
+          <span className="block text-[13px] text-muted">{t.today.ourMoneyHint}</span>
+        </span>
+        <span className="tabular text-[20px] font-bold">{money(spend.cashEstimate)}</span>
+        <ChevronDown size={18} className={`shrink-0 text-faint transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="border-t border-line">
+          <p className="px-4 py-2.5 text-[13px] leading-5 text-muted">
+            {fmt(t.today.moneyFrom, { date: formatDay(spend.cashDate, locale), sum: money(spend.cashNow) })}
+            {spend.inflow > 0 && ` · ${fmt(t.today.moneyIn, { sum: money(spend.inflow) })}`}
+            {spend.outflow > 0 && ` · ${fmt(t.today.moneyOut, { sum: money(spend.outflow) })}`}
+          </p>
+          <p className="px-4 pb-1 text-[13px] font-semibold uppercase tracking-wide text-faint">{t.today.byAccount}</p>
+          {own.map((a) => (
+            <button key={a.id} type="button" onClick={() => navigate(`/finance/accounts/${a.id}`)} className="flex w-full items-baseline gap-3 px-4 py-1.5 text-left text-[15px] active:opacity-70">
+              <span className="min-w-0 flex-1 truncate">
+                {a.name}
+                <span className="text-[13px] text-muted">
+                  {' · '}
+                  {whoLabel(a.owner)}
+                  {a.balanceDate ? ` · ${fmt(t.today.asOf, { date: formatDay(a.balanceDate, locale) })}` : ''}
+                </span>
+              </span>
+              <span className={`tabular shrink-0 ${a.balance > 0 ? '' : 'text-faint'}`}>{formatMoney(a.balance, locale, a.currency)}</span>
+            </button>
+          ))}
+          {home.credits.length > 0 && (
+            <>
+              <p className="flex justify-between px-4 pb-1 pt-3 text-[13px] font-semibold uppercase tracking-wide text-faint">
+                <span>{t.today.creditFree}</span>
+                <span className="tabular">{money(creditFree)}</span>
+              </p>
+              {home.credits.map((c) => (
+                <button key={c.id} type="button" onClick={() => navigate(`/debts/${c.id}`)} className="flex w-full items-baseline gap-3 px-4 py-1.5 text-left text-[15px] active:opacity-70">
+                  <span className="min-w-0 flex-1 truncate">
+                    {c.name}
+                    {c.living && <span className="text-[13px] text-blue"> · {t.today.living}</span>}
+                  </span>
+                  <span className="tabular shrink-0">{fmt(t.today.freeOf, { free: money(c.free), limit: money(c.limit) })}</span>
+                </button>
+              ))}
+            </>
+          )}
+          <p className="px-4 pt-2 text-[12px] leading-4 text-faint">{t.today.balancesHint}</p>
+          <div className="mt-1 flex border-t border-line">
+            <button type="button" onClick={onFix} className="flex-1 py-3 text-[15px] font-semibold text-blue active:opacity-60">
+              {t.today.fixCash}
+            </button>
+            <Link to="/finance/accounts" className="flex-1 border-l border-line py-3 text-center text-[15px] font-semibold text-blue active:opacity-60">
+              {t.today.allAccounts}
+            </Link>
+          </div>
+        </div>
+      )}
+    </section>
   )
 }

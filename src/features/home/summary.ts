@@ -93,6 +93,8 @@ export function homeSummary(i: HomeInput) {
           ...spendToday({ cashNow: cash, cashAtMs: cashAt?.getTime() ?? 0, cashDate: cashAt ? ymd(cashAt) : today, txs: i.txs, today, payday: payday.date, cardFree, creditAccountIds, adjust: expectedUah - dueUah }),
           expectedUah,
           dueUah,
+          cashNow: cash,
+          cashDate: cashAt ? ymd(cashAt) : today,
           untilDate: payday.date,
           paydayKind: payday.kind,
           cardFree,
@@ -120,9 +122,16 @@ export function homeSummary(i: HomeInput) {
   const byId = new Map(debts.map((d) => [d.id, d]))
   const upcoming = items.filter((x) => x.status === 'planned' && x.dueDate <= soon)
 
+  // свободный лимит на кредитках (лимит − долг)
+  const credits = debts
+    .filter((d) => d.kind === 'credit_card' && d.limit && !d.closedAt)
+    .map((d) => ({ id: d.id, name: d.name, limit: toUah(d.limit!, d.currency, rates), free: Math.max(0, toUah(d.limit! - Math.max(0, d.balance), d.currency, rates)), living: d.id === settings?.spendCardDebtId }))
+    .sort((a, b) => b.free - a.free)
+
   return {
     items,
     planResult,
+    credits,
     warnings,
     attention,
     spend,

@@ -306,8 +306,9 @@ export function spendToday(p: {
   creditAccountIds?: Set<string>
   /** что ещё придёт до зарплаты (аванс) минус неоплаченные платежи по долгам до зарплаты */
   adjust?: number
-}): { perDay: number; spent: number; left: number; days: number; cashEstimate: number; free: number } {
-  let flow = 0
+}): { perDay: number; spent: number; left: number; days: number; cashEstimate: number; free: number; inflow: number; outflow: number } {
+  let inflow = 0
+  let outflow = 0
   let spent = 0
   for (const x of p.txs) {
     if (x.counterpart || x.type === 'transfer') continue
@@ -315,13 +316,14 @@ export function spendToday(p: {
     if (x.accountId && p.creditAccountIds?.has(x.accountId)) continue
     const after = x.date >= p.cashDate && (x.createdMs ?? 0) > p.cashAtMs
     if (!after) continue
-    flow += x.type === 'income' ? x.amountUah : -x.amountUah
+    if (x.type === 'income') inflow += x.amountUah
+    else outflow += x.amountUah
   }
-  const cashEstimate = p.cashNow + flow
+  const cashEstimate = p.cashNow + inflow - outflow
   const free = cashEstimate + Math.max(0, p.cardFree ?? 0) + (p.adjust ?? 0)
   const days = Math.max(1, daysBetween(p.today, p.payday))
   const perDay = Math.max(0, free + spent) / days
-  return { perDay, spent, left: perDay - spent, days, cashEstimate, free }
+  return { perDay, spent, left: perDay - spent, days, cashEstimate, free, inflow, outflow }
 }
 
 /* ───────────── План погашения ───────────── */
