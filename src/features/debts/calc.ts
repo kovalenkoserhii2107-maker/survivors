@@ -7,7 +7,7 @@
  *  - «лавина» — лишние деньги идут на долг с самой высокой ставкой;
  *  - «снежный ком» — лишние деньги идут на самый маленький долг.
  */
-import type { Currency, Debt, IncomeSource, Payment } from '../../types/models'
+import type { Account, Currency, Debt, IncomeSource, Payment } from '../../types/models'
 
 export type WithId<T> = T & { id: string }
 export type Rates = { USD: number; EUR: number }
@@ -215,6 +215,8 @@ export interface CashTx {
   description?: string
   categoryId?: string
   who?: string
+  /** списание (true) или поступление (false) */
+  outgoing?: boolean
 }
 
 /** Выходной (суббота, воскресенье) → первый рабочий день после. */
@@ -279,6 +281,42 @@ export function expectedIncomes(incomes: WithId<IncomeSource>[], txs: CashTx[], 
   return out
 }
 
+/** Счета, где лежат «наши деньги»: дебетовые карты и наличные (не кредитки, не сбережения и не налоговый счёт). */
+export const isOwnMoneyAccount = (a: Pick<Account, 'type' | 'archived'>): boolean => !a.archived && (a.type === 'debit' || a.type === 'cash')
+
+/**
+ * Свои деньги по остаткам счетов: остаток каждой карты на дату выписки (balanceDate)
+ * плюс операции по этой карте после неё. Переводы между своими картами учитываются на каждой карте.
+ */
+export function ownMoney(
+  accounts: WithId<Account>[],
+  txs: CashTx[],
+  rates: Rates,
+): { total: number; inflow: number; outflow: number; byAccount: { id: string; now: number; base: number; baseDate?: string }[] } {
+  let inflow = 0
+  let outflow = 0
+  const byAccount = accounts.filter(isOwnMoneyAccount).map((a) => {
+    let now = a.balance
+    if (a.balanceDate) {
+      for (const x of txs) {
+        if (x.accountId !== a.id || x.date <= a.balanceDate) continue
+        const isIn = x.outgoing === undefined ? x.type === 'income' : !x.outgoing
+        // суммы операций — в гривнах; остаток валютного счёта пересчитываем ниже
+        // «пришло/ушло» — без переводов между своими картами (на остаток они влияют)
+        if (x.type !== 'transfer' && !x.counterpart) {
+          if (isIn) inflow += x.amountUah
+          else outflow += x.amountUah
+        }
+        now += (isIn ? 1 : -1) * (a.currency === 'UAH' ? x.amountUah : x.amountUah / (rates[a.currency as 'USD' | 'EUR'] || 1))
+      }
+    }
+    return { id: a.id, now, base: a.balance, baseDate: a.balanceDate }
+  })
+  const cur = new Map(accounts.map((a) => [a.id, a.currency]))
+  const total = byAccount.reduce((s, x) => s + toUah(x.now, cur.get(x.id) ?? 'UAH', rates), 0)
+  return { total, inflow, outflow, byAccount }
+}
+
 /** Проценты и комиссии банка по кредиту — это не «потратили сегодня». */
 export const isBankCharge = (x: Pick<CashTx, 'description'>): boolean =>
   /відсот|процент|interest|нарахован|штраф за пере|плата за кредит/i.test(x.description ?? '')
@@ -306,6 +344,8 @@ export function spendToday(p: {
   creditAccountIds?: Set<string>
   /** что ещё придёт до зарплаты (аванс) минус неоплаченные платежи по долгам до зарплаты */
   adjust?: number
+  /** свои деньги, посчитанные по остаткам счетов (ownMoney) — тогда введённый остаток не нужен */
+  own?: { total: number; inflow: number; outflow: number }
 }): { perDay: number; spent: number; left: number; days: number; cashEstimate: number; free: number; inflow: number; outflow: number } {
   let inflow = 0
   let outflow = 0
@@ -319,7 +359,11 @@ export function spendToday(p: {
     if (x.type === 'income') inflow += x.amountUah
     else outflow += x.amountUah
   }
-  const cashEstimate = p.cashNow + inflow - outflow
+  if (p.own) {
+    inflow = p.own.inflow
+    outflow = p.own.outflow
+  }
+  const cashEstimate = p.own ? p.own.total : p.cashNow + inflow - outflow
   const free = cashEstimate + Math.max(0, p.cardFree ?? 0) + (p.adjust ?? 0)
   const days = Math.max(1, daysBetween(p.today, p.payday))
   const perDay = Math.max(0, free + spent) / days

@@ -11,7 +11,9 @@ import {
   dueItems,
   isOpen,
   expectedIncomes,
+  isOwnMoneyAccount,
   nextPayday,
+  ownMoney,
   parseYmd,
   plannedPayment,
   simulatePlan,
@@ -43,10 +45,17 @@ export interface HomeInput {
   planResult?: PlanResult
 }
 
-/** С какой даты нужны операции для «можно тратить»: день ввода остатка или сегодня. */
-export function cashFrom(settings: AppSettings | null | undefined, today: string): string {
+/**
+ * С какой даты нужны операции для «можно тратить»: самая ранняя дата остатка по своим счетам
+ * (или день ввода общего остатка), но не раньше чем 60 дней назад и не позже сегодня.
+ */
+export function cashFrom(settings: AppSettings | null | undefined, today: string, accounts: Pick<Account, 'type' | 'archived' | 'balanceDate'>[] = []): string {
   const at = settings?.cashUpdatedAt?.toDate?.()
-  const d = at ? ymd(at) : today
+  const dates = accounts.filter((a) => isOwnMoneyAccount(a) && a.balanceDate).map((a) => a.balanceDate!)
+  let d = dates.length ? dates.sort()[0] : at ? ymd(at) : today
+  const limit = parseYmd(today)
+  limit.setDate(limit.getDate() - 60)
+  if (d < ymd(limit)) d = ymd(limit)
   return d < today ? d : today
 }
 
@@ -87,14 +96,18 @@ export function homeSummary(i: HomeInput) {
   const expected = payday ? expectedIncomes(i.incomes, i.txs, today, payday.date, rates) : []
   const expectedUah = expected.reduce((a, x) => a + x.amountUah, 0)
   const dueUah = payday ? items.filter((x) => x.status === 'planned' && x.dueDate < payday.date).reduce((a, x) => a + x.amountUah, 0) : 0
+  // свои деньги — по остаткам счетов; если ни у одного счёта нет даты остатка — по введённому вручную
+  const byAccounts = i.accounts.some((a) => isOwnMoneyAccount(a) && a.balanceDate)
+  const own = byAccounts ? ownMoney(i.accounts, i.txs, rates) : undefined
   const spend =
-    payday && cash != null
+    payday && (own || cash != null)
       ? {
-          ...spendToday({ cashNow: cash, cashAtMs: cashAt?.getTime() ?? 0, cashDate: cashAt ? ymd(cashAt) : today, txs: i.txs, today, payday: payday.date, cardFree, creditAccountIds, adjust: expectedUah - dueUah }),
+          ...spendToday({ own, cashNow: cash ?? 0, cashAtMs: cashAt?.getTime() ?? 0, cashDate: cashAt ? ymd(cashAt) : today, txs: i.txs, today, payday: payday.date, cardFree, creditAccountIds, adjust: expectedUah - dueUah }),
           expectedUah,
           dueUah,
-          cashNow: cash,
+          cashNow: cash ?? 0,
           cashDate: cashAt ? ymd(cashAt) : today,
+          byAccounts: own?.byAccount ?? null,
           untilDate: payday.date,
           paydayKind: payday.kind,
           cardFree,

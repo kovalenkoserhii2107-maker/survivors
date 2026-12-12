@@ -36,7 +36,7 @@ export function TodayPage() {
 
   // сколько можно тратить сегодня — общий расчёт (тот же, что у кухонного телевизора)
   const cash = settings?.cashNow
-  const since = cashFrom(settings, today)
+  const since = cashFrom(settings, today, accountsLive.data as WithId<Account>[])
   const recent = useLiveCollection<Transaction>('transactions', [where('date', '>=', since)], since)
   const home = useMemo(
     () =>
@@ -51,6 +51,7 @@ export function TodayPage() {
           accountId: x.accountId,
           description: x.description,
           categoryId: x.categoryId,
+          outgoing: x.outgoing,
           who: x.who,
           createdMs: x.createdAt?.toMillis?.() ?? Date.now(),
         })),
@@ -59,6 +60,7 @@ export function TodayPage() {
   )
   const free = home.spend
   const askCash = () => {
+    if (home.spend?.byAccounts) return navigate('/finance/accounts')
     const v = prompt(t.today.cashAsk, cash != null ? String(Math.round(cash)) : '')
     if (v == null) return
     const n = Number(v.replace(/\s/g, '').replace(',', '.'))
@@ -218,7 +220,12 @@ function OurMoney({ home, accounts, onFix }: { home: HomeSummary; accounts: With
   const spend = home.spend
   if (!spend) return null
   const money = (v: number) => formatMoney(v, locale)
-  const own = accounts.filter((a) => a.type !== 'credit').sort((a, b) => b.balance - a.balance)
+  // остаток сейчас: по выписке + операции после неё
+  const nowById = new Map((spend.byAccounts ?? []).map((x) => [x.id, x.now]))
+  const own = accounts
+    .filter((a) => a.type !== 'credit')
+    .map((a) => ({ ...a, now: nowById.get(a.id) ?? a.balance }))
+    .sort((a, b) => b.now - a.now)
   const creditFree = home.credits.reduce((a, c) => a + c.free, 0)
   return (
     <section className="-mt-2 overflow-hidden rounded-[18px] bg-surface">
@@ -234,7 +241,7 @@ function OurMoney({ home, accounts, onFix }: { home: HomeSummary; accounts: With
       {open && (
         <div className="border-t border-line">
           <p className="px-4 py-2.5 text-[13px] leading-5 text-muted">
-            {fmt(t.today.moneyFrom, { date: formatDay(spend.cashDate, locale), sum: money(spend.cashNow) })}
+            {spend.byAccounts ? t.today.moneyByAccounts : fmt(t.today.moneyFrom, { date: formatDay(spend.cashDate, locale), sum: money(spend.cashNow) })}
             {spend.inflow > 0 && ` · ${fmt(t.today.moneyIn, { sum: money(spend.inflow) })}`}
             {spend.outflow > 0 && ` · ${fmt(t.today.moneyOut, { sum: money(spend.outflow) })}`}
           </p>
@@ -247,9 +254,13 @@ function OurMoney({ home, accounts, onFix }: { home: HomeSummary; accounts: With
                   {' · '}
                   {whoLabel(a.owner)}
                   {a.balanceDate ? ` · ${fmt(t.today.asOf, { date: formatDay(a.balanceDate, locale) })}` : ''}
+                  {a.type === 'savings' ? ` · ${t.today.notCounted}` : ''}
                 </span>
               </span>
-              <span className={`tabular shrink-0 ${a.balance > 0 ? '' : 'text-faint'}`}>{formatMoney(a.balance, locale, a.currency)}</span>
+              <span className={`tabular shrink-0 ${a.now > 0 ? '' : 'text-faint'}`}>
+                {formatMoney(a.now, locale, a.currency)}
+                {Math.abs(a.now - a.balance) > 0.5 && <span className="block text-right text-[12px] text-faint">{fmt(t.today.moneyBase, { sum: formatMoney(a.balance, locale, a.currency) })}</span>}
+              </span>
             </button>
           ))}
           {home.credits.length > 0 && (

@@ -48,13 +48,13 @@ async function build(withClaude: boolean) {
   const t = parseYmd(today)
   const [py, pm] = addMonths(t.getFullYear(), t.getMonth(), -1)
   const settings = (await fs.doc(`${ROOT}/settings/app`).get()).data() as AppSettings | undefined
-  const since = cashFrom(settings, today)
-  const [debts, payments, incomes, snapshots, accounts, txs, planDoc, claude] = await Promise.all([
+  const accounts = await all<Account>(col('accounts'))
+  const since = cashFrom(settings, today, accounts)
+  const [debts, payments, incomes, snapshots, txs, planDoc, claude] = await Promise.all([
     all<Debt>(col('debts')),
     all<Payment>(col('payments').where('dueDate', '>=', dueDateIn(py, pm, 1))),
     all<IncomeSource>(col('incomeSources')),
     all<DebtSnapshot>(col('debtSnapshots').orderBy('month')),
-    all<Account>(col('accounts')),
     all<Transaction>(col('transactions').where('date', '>=', since)),
     fs.doc(`${ROOT}/debtPlan/current`).get(),
     withClaude ? col('claudeLog').orderBy('at', 'desc').limit(8).get() : null,
@@ -79,6 +79,7 @@ async function build(withClaude: boolean) {
       accountId: x.accountId,
       description: x.description,
       categoryId: x.categoryId,
+      outgoing: x.outgoing,
       who: x.who,
       createdMs: x.createdAt?.toMillis?.() ?? 0,
     })),
