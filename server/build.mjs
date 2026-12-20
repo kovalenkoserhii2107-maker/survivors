@@ -55,5 +55,9 @@ await fn('tv', 'tv.ts') // данные для кухонного телевиз
 
 await mkdir(join(out, 'static'), { recursive: true })
 await writeFile(join(out, 'static', 'index.html'), '<!doctype html><meta charset="utf-8"><title>SURVIVORS</title><p>Подключение SURVIVORS для Claude работает.</p>')
-await writeFile(join(out, 'config.json'), JSON.stringify({ version: 3 }))
+// вход через Google для коннектора Claude (server/oauth.ts) обслуживает та же функция mcp
+await writeFile(
+  join(out, 'config.json'),
+  JSON.stringify({ version: 3, routes: [{ src: '^/(\\.well-known/(oauth-protected-resource|oauth-authorization-server|openid-configuration)(/.*)?|oauth/.*)$', dest: '/api/mcp?__p=/$1' }] }),
+)
 

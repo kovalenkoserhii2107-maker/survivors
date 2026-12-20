@@ -1,11 +1,12 @@
 /**
- * Подключение SURVIVORS для обычного чата Claude (custom connector, протокол MCP по HTTP).
- * Жена и муж добавляют в Claude адрес вида https://<проект>.vercel.app/api/mcp?key=<личный ключ> —
- * и в любом чате Claude может читать сводку, искать акции и записывать данные в приложение.
+ * Подключение SURVIVORS для чата Claude (custom connector, протокол MCP по HTTP).
+ * Жена и муж добавляют в Claude одну ссылку https://<проект>.vercel.app/api/mcp и входят через Google
+ * (server/oauth.ts) — и в любом чате Claude может читать сводку, долги и платежи, искать акции и записывать данные.
  *
  * Переменные окружения на сервере (в репозиторий не попадают):
  *   FIREBASE_SERVICE_ACCOUNT — сервисный ключ Firebase (JSON или base64)
- *   SURVIVORS_TOKENS         — личные ключи: «husband:<ключ>,wife:<ключ>»
+ *   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET — OAuth-клиент Google для входа
+ *   SURVIVORS_TOKENS         — необязательно, старый способ: «husband:<ключ>,wife:<ключ>» для ?key=
  *   PROMOS_URL               — необязательно: откуда брать акции (по умолчанию файл из репозитория на GitHub)
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -16,10 +17,11 @@ import type { Who } from '../src/types/models'
 import { READABLE, ROOT, UserError, apply, context, fail, promos, read, serviceAccount, undo, useDb, usePromoSource, whoName, type Plan } from '../scripts/claude/core'
 import { importScreenshotRows, type ScreenshotRows } from '../scripts/claude/statement'
 import { INSTRUCTIONS, OPS_HELP } from './instructions'
+import { authenticate, oauth, personByAccessToken } from './oauth'
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
 
-/* ───────────── Кто это (по ключу) ───────────── */
+/* ───────────── Кто это (старый способ: личный ключ) ───────────── */
 
 function whoByKey(key: string | undefined): Who | null {
   if (!key) return null
@@ -216,10 +218,12 @@ function send(res: ServerResponse, status: number, data?: unknown, headers: Reco
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
+  // вход через Google: /.well-known/…, /oauth/…
+  if (await oauth(req, res, init)) return
   const url = new URL(req.url ?? '/', 'http://x')
   const bearer = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]
-  const who = whoByKey(url.searchParams.get('key') ?? bearer)
-  if (!who) return send(res, 401, { error: 'Нужен личный ключ SURVIVORS' })
+  const who = personByAccessToken(bearer)?.who ?? whoByKey(url.searchParams.get('key') ?? bearer)
+  if (!who) return send(res, 401, { error: 'Войдите в SURVIVORS через Google' }, { 'WWW-Authenticate': authenticate(req) })
   if (req.method === 'GET') return send(res, 405, { error: 'Используйте POST' }, { Allow: 'POST, DELETE' })
   if (req.method === 'DELETE') return send(res, 200, {})
   if (req.method !== 'POST') return send(res, 405, undefined, { Allow: 'POST' })
