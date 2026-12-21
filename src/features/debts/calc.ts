@@ -217,6 +217,8 @@ export interface CashTx {
   who?: string
   /** списание (true) или поступление (false) */
   outgoing?: boolean
+  /** из выписки или синхронизации (остаток банка её уже учитывает), а не записана вручную */
+  imported?: boolean
 }
 
 /** Выходной (суббота, воскресенье) → первый рабочий день после. */
@@ -259,23 +261,28 @@ export function nextPayday(incomes: WithId<IncomeSource>[], today: string): { da
 /**
  * Регулярные доходы, которые ещё придут до дня зарплаты (например, аванс 15-го).
  * Уже пришедший считается полученным: есть поступление «зарплата/аванс» того же человека за неделю до даты или позже.
+ * Если день прошёл, а деньги ещё не записаны, ждём их ещё LATE_DAYS дня (банк или выписка запаздывают) — помечаем late.
  */
-export function expectedIncomes(incomes: WithId<IncomeSource>[], txs: CashTx[], today: string, until: string, rates: Rates): { name: string; date: string; amountUah: number }[] {
-  const out: { name: string; date: string; amountUah: number }[] = []
+export const LATE_DAYS = 3
+export function expectedIncomes(incomes: WithId<IncomeSource>[], txs: CashTx[], today: string, until: string, rates: Rates): { name: string; date: string; amountUah: number; late: boolean }[] {
+  const out: { name: string; date: string; amountUah: number; late: boolean }[] = []
   const t = parseYmd(today)
+  const lateD = parseYmd(today)
+  lateD.setDate(lateD.getDate() - LATE_DAYS)
+  const lateFrom = ymd(lateD)
   for (const inc of incomes) {
     if (inc.irregular || !inc.dayOfMonth) continue
     for (let i = -1; i < 3; i++) {
       const [y, m0] = addMonths(t.getFullYear(), t.getMonth(), i)
       const date = nextWorkday(dueDateIn(y, m0, inc.dayOfMonth))
-      if (date < today || date >= until) continue
+      if (date < lateFrom || date >= until) continue
       const weekBefore = parseYmd(date)
       weekBefore.setDate(weekBefore.getDate() - 7)
       const from = ymd(weekBefore)
       const got = txs.some(
         (x) => x.type === 'income' && !x.counterpart && x.who === inc.who && /salary|advance/.test(x.categoryId ?? '') && x.date >= from && x.date <= today,
       )
-      if (!got) out.push({ name: inc.name, date, amountUah: toUah(inc.amount, inc.currency, rates) })
+      if (!got) out.push({ name: inc.name, date, amountUah: toUah(inc.amount, inc.currency, rates), late: date < today })
     }
   }
   return out
@@ -284,9 +291,29 @@ export function expectedIncomes(incomes: WithId<IncomeSource>[], txs: CashTx[], 
 /** Счета, где лежат «наши деньги»: дебетовые карты и наличные (не кредитки, не сбережения и не налоговый счёт). */
 export const isOwnMoneyAccount = (a: Pick<Account, 'type' | 'archived'>): boolean => !a.archived && (a.type === 'debit' || a.type === 'cash')
 
+const balanceMs = (a: Pick<Account, 'balanceAt'>): number => a.balanceAt?.toMillis?.() ?? 0
+
+/**
+ * Операция случилась после того, как записали остаток, — значит, её надо прибавить/вычесть самим.
+ * День остатка — особый случай: операции из выписки банк уже учёл, а записанную вручную позже остатка — нет.
+ */
+const afterBalance = (x: CashTx, a: Pick<Account, 'balanceDate' | 'balanceAt'>): boolean => {
+  if (!a.balanceDate || x.date < a.balanceDate) return false
+  if (x.date > a.balanceDate) return true
+  const at = balanceMs(a)
+  return at > 0 && !x.imported && (x.createdMs ?? 0) > at
+}
+
+/** Самый свежий остаток среди своих счетов: операции без счёта и ручные отметки платежей сравниваем с ним. */
+const latestBalance = (accounts: WithId<Account>[]): Pick<Account, 'balanceDate' | 'balanceAt'> =>
+  accounts
+    .filter((a) => isOwnMoneyAccount(a) && a.balanceDate)
+    .sort((a, b) => b.balanceDate!.localeCompare(a.balanceDate!) || balanceMs(b) - balanceMs(a))[0] ?? {}
+
 /**
  * Свои деньги по остаткам счетов: остаток каждой карты на дату выписки (balanceDate)
  * плюс операции по этой карте после неё. Переводы между своими картами учитываются на каждой карте.
+ * Операции без счёта, записанные после самого свежего остатка, тоже меняют сумму — иначе трата «потерялась» бы.
  */
 export function ownMoney(
   accounts: WithId<Account>[],
@@ -295,26 +322,59 @@ export function ownMoney(
 ): { total: number; inflow: number; outflow: number; byAccount: { id: string; now: number; base: number; baseDate?: string }[] } {
   let inflow = 0
   let outflow = 0
+  // «пришло/ушло» — без переводов между своими картами (на остаток они влияют)
+  const flow = (x: CashTx, isIn: boolean) => {
+    if (x.type === 'transfer' || x.counterpart) return
+    if (isIn) inflow += x.amountUah
+    else outflow += x.amountUah
+  }
+  const incoming = (x: CashTx) => (x.outgoing === undefined ? x.type === 'income' : !x.outgoing)
   const byAccount = accounts.filter(isOwnMoneyAccount).map((a) => {
     let now = a.balance
-    if (a.balanceDate) {
-      for (const x of txs) {
-        if (x.accountId !== a.id || x.date <= a.balanceDate) continue
-        const isIn = x.outgoing === undefined ? x.type === 'income' : !x.outgoing
-        // суммы операций — в гривнах; остаток валютного счёта пересчитываем ниже
-        // «пришло/ушло» — без переводов между своими картами (на остаток они влияют)
-        if (x.type !== 'transfer' && !x.counterpart) {
-          if (isIn) inflow += x.amountUah
-          else outflow += x.amountUah
-        }
-        now += (isIn ? 1 : -1) * (a.currency === 'UAH' ? x.amountUah : x.amountUah / (rates[a.currency as 'USD' | 'EUR'] || 1))
-      }
+    for (const x of txs) {
+      if (x.accountId !== a.id || !afterBalance(x, a)) continue
+      const isIn = incoming(x)
+      flow(x, isIn)
+      // суммы операций — в гривнах; остаток валютного счёта пересчитываем
+      now += (isIn ? 1 : -1) * (a.currency === 'UAH' ? x.amountUah : x.amountUah / (rates[a.currency as 'USD' | 'EUR'] || 1))
     }
     return { id: a.id, now, base: a.balance, baseDate: a.balanceDate }
   })
+  const latest = latestBalance(accounts)
+  let loose = 0
+  for (const x of txs) {
+    if (x.accountId || x.type === 'transfer' || x.counterpart || !afterBalance(x, latest)) continue
+    const isIn = incoming(x)
+    flow(x, isIn)
+    loose += isIn ? x.amountUah : -x.amountUah
+  }
   const cur = new Map(accounts.map((a) => [a.id, a.currency]))
-  const total = byAccount.reduce((s, x) => s + toUah(x.now, cur.get(x.id) ?? 'UAH', rates), 0)
+  const total = loose + byAccount.reduce((s, x) => s + toUah(x.now, cur.get(x.id) ?? 'UAH', rates), 0)
   return { total, inflow, outflow, byAccount }
+}
+
+/**
+ * Платежи, отмеченные в приложении кнопкой «оплачено», которых ещё нет ни в остатке, ни среди операций:
+ * деньги уже ушли, поэтому их нельзя считать свободными, пока не обновят остаток или не загрузят выписку.
+ * Рассрочки, которые банк сам снимает с кредитки (parentDebtId), свои деньги не уменьшают.
+ */
+export function unbookedPayments(payments: WithId<Payment>[], debts: WithId<Debt>[], accounts: WithId<Account>[], txs: CashTx[], rates: Rates): number {
+  const latest = latestBalance(accounts)
+  if (!latest.balanceDate) return 0
+  const at = balanceMs(latest)
+  const byId = new Map(debts.map((d) => [d.id, d]))
+  let sum = 0
+  for (const p of payments) {
+    const d = byId.get(p.debtId)
+    const paidAt = p.paidAt?.toDate?.()
+    if (!d || !paidAt || p.status !== 'paid' || p.source !== 'manual' || p.transactionId || p.noBalanceChange || d.parentDebtId) continue
+    const day = ymd(paidAt)
+    if (day < latest.balanceDate || (day === latest.balanceDate && (!at || paidAt.getTime() <= at))) continue
+    const uah = toUah(p.paidAmount ?? p.amount, d.currency, rates)
+    const booked = txs.some((x) => x.type !== 'income' && Math.abs(x.amountUah - uah) <= 1 && Math.abs(daysBetween(x.date, day)) <= 3)
+    if (!booked) sum += uah
+  }
+  return sum
 }
 
 /** Проценты и комиссии банка по кредиту — это не «потратили сегодня». */
@@ -330,6 +390,8 @@ export const isBankCharge = (x: Pick<CashTx, 'description'>): boolean =>
  * 3. Дневной лимит = свободные деньги на начало дня / дней до денег. Неистраченное само переходит на завтра,
  *    перерасход уменьшает следующие дни — потому что каждый день считаем заново от того, что осталось.
  * 4. Проценты банка и платежи по долгам — не «потрачено сегодня».
+ * 5. Трата с кредитки видна в «потрачено сегодня», но дневной лимит не увеличивает: своих денег от неё не прибавилось.
+ * 6. За день нельзя потратить больше, чем есть на руках: аванс в расчёте есть, а на карте его ещё нет.
  */
 export function spendToday(p: {
   cashNow: number
@@ -342,6 +404,8 @@ export function spendToday(p: {
   cardFree?: number
   /** счета-кредитки: их операции меняют долг по карте, а не свои деньги */
   creditAccountIds?: Set<string>
+  /** счёт кредитки «на жизнь»: её свободный лимит входит в деньги, поэтому трата с неё — обычная трата */
+  livingAccountIds?: Set<string>
   /** что ещё придёт до зарплаты (аванс) минус неоплаченные платежи по долгам до зарплаты */
   adjust?: number
   /** свои деньги, посчитанные по остаткам счетов (ownMoney) — тогда введённый остаток не нужен */
@@ -350,10 +414,15 @@ export function spendToday(p: {
   let inflow = 0
   let outflow = 0
   let spent = 0
+  let spentOwn = 0
   for (const x of p.txs) {
     if (x.counterpart || x.type === 'transfer') continue
-    if (x.type === 'expense' && x.date === p.today && !isBankCharge(x)) spent += x.amountUah
-    if (x.accountId && p.creditAccountIds?.has(x.accountId)) continue
+    const onCredit = Boolean(x.accountId && p.creditAccountIds?.has(x.accountId))
+    if (x.type === 'expense' && x.date === p.today && !isBankCharge(x)) {
+      spent += x.amountUah
+      if (!onCredit || p.livingAccountIds?.has(x.accountId!)) spentOwn += x.amountUah
+    }
+    if (onCredit) continue
     const after = x.date >= p.cashDate && (x.createdMs ?? 0) > p.cashAtMs
     if (!after) continue
     if (x.type === 'income') inflow += x.amountUah
@@ -364,9 +433,10 @@ export function spendToday(p: {
     outflow = p.own.outflow
   }
   const cashEstimate = p.own ? p.own.total : p.cashNow + inflow - outflow
-  const free = cashEstimate + Math.max(0, p.cardFree ?? 0) + (p.adjust ?? 0)
+  const onHand = cashEstimate + Math.max(0, p.cardFree ?? 0)
+  const free = onHand + (p.adjust ?? 0)
   const days = Math.max(1, daysBetween(p.today, p.payday))
-  const perDay = Math.max(0, free + spent) / days
+  const perDay = Math.min(Math.max(0, free + spentOwn) / days, Math.max(0, onHand + spentOwn))
   return { perDay, spent, left: perDay - spent, days, cashEstimate, free, inflow, outflow }
 }
 
@@ -382,6 +452,8 @@ export interface PlanOptions {
   today: string
   rates: Rates
   maxMonths?: number
+  /** уже оплаченные платежи (id = долг_месяц): второй раз из остатка их не вычитаем */
+  paidIds?: Set<string>
 }
 
 export interface PlanResult {
@@ -437,7 +509,7 @@ export function simulatePlan(debts: WithId<Debt>[], opts: PlanOptions): PlanResu
   const monthEnd = dueDateIn(t.getFullYear(), t.getMonth(), 31)
   const month0 = ym(t.getFullYear(), t.getMonth())
   for (const s of st) {
-    for (const due of scheduleFor(s.d, today, monthEnd)) pay(s, due.amount * s.k)
+    for (const due of scheduleFor(s.d, today, monthEnd)) if (!opts.paidIds?.has(paymentId(s.d.id, due.dueDate))) pay(s, due.amount * s.k)
     closeIfDone(s, month0)
   }
   const timeline = [{ month: month0, totalUah: st.reduce((a, s) => a + s.bal, 0) }]
@@ -464,7 +536,11 @@ export function simulatePlan(debts: WithId<Debt>[], opts: PlanOptions): PlanResu
     const mins = live.map((s) => minFor(s))
     if (m === 1) budget = mins.reduce((a, b) => a + b, 0) + opts.extraMonthly
     let paid = 0
-    live.forEach((s, idx) => (paid += pay(s, mins[idx])))
+    live.forEach((s, idx) => {
+      // платёж за этот месяц внесён заранее — остаток уже уменьшен, деньги бюджета на него не идут
+      if (opts.paidIds?.has(`${s.d.id}_${month}`)) paid += mins[idx]
+      else paid += pay(s, mins[idx])
+    })
 
     if (!opts.minimumsOnly) {
       let free = Math.max(0, budget - paid) + (m === 1 ? opts.lumpSum ?? 0 : 0)
@@ -498,6 +574,48 @@ export function simulatePlan(debts: WithId<Debt>[], opts: PlanOptions): PlanResu
     order,
     timeline,
   }
+}
+
+/**
+ * Проверка плана жизнью: на сколько долг уменьшился на самом деле и на сколько должен по плану.
+ * План считает, что с кредиток больше не тратят; если тратят — фактическое уменьшение меньше.
+ */
+export function payoffPace(
+  snapshots: { month: string; totalUah: number }[],
+  timeline: PlanResult['timeline'],
+  totalUah: number,
+  today: string,
+): { thisMonth: number | null; planMonth: number | null; avg: number | null; freedomMonth: string | null } {
+  const month = today.slice(0, 7)
+  const past = snapshots.filter((s) => s.month < month).sort((a, b) => a.month.localeCompare(b.month))
+  const prev = past[past.length - 1]
+  const idx = (x: string) => Number(x.slice(0, 4)) * 12 + Number(x.slice(5, 7)) - 1
+  const thisMonth = prev && idx(month) - idx(prev.month) === 1 ? prev.totalUah - totalUah : null
+  const planMonth = timeline.length > 1 ? timeline[0].totalUah - timeline[1].totalUah : null
+  // средний темп: по завершённым месяцам (не больше шести), а пока их нет — по текущему, если он почти прошёл
+  const recent = past.slice(-7)
+  const span = recent.length > 1 ? idx(prev.month) - idx(recent[0].month) : 0
+  const avg = span > 0 ? (recent[0].totalUah - prev.totalUah) / span : thisMonth != null && parseYmd(today).getDate() >= 20 ? thisMonth : null
+  let freedomMonth: string | null = null
+  if (avg != null && avg > 0 && totalUah > 0) {
+    const n = Math.ceil(totalUah / avg)
+    if (n <= 600) {
+      const [y, m0] = addMonths(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, n)
+      freedomMonth = ym(y, m0)
+    }
+  }
+  return { thisMonth, planMonth, avg, freedomMonth }
+}
+
+/** Следующий месяц заранее: сколько придёт регулярных денег, сколько уйдёт на долги и что останется на жизнь. */
+export function nextMonthOutlook(incomes: WithId<IncomeSource>[], items: DueItem[], today: string, rates: Rates): { month: string; income: number; payments: number; left: number; perDay: number } {
+  const t = parseYmd(today)
+  const [y, m0] = addMonths(t.getFullYear(), t.getMonth(), 1)
+  const month = ym(y, m0)
+  const income = incomes.filter((i) => !i.irregular).reduce((a, i) => a + toUah(i.amount, i.currency, rates), 0)
+  const payments = items.filter((i) => i.status === 'planned' && i.dueDate.startsWith(month)).reduce((a, i) => a + i.amountUah, 0)
+  const left = income - payments
+  return { month, income, payments, left, perDay: left / daysInMonth(y, m0) }
 }
 
 /** Изначальный порядок «куда идут лишние деньги» (для подсказок). */

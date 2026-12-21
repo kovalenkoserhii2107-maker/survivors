@@ -2,7 +2,7 @@
  * Расчёты модуля «Финансы». Чистые функции — без React и Firebase.
  */
 import type { Debt, Goal, Transaction } from '../../types/models'
-import { daysBetween, daysInMonth, parseYmd, type DueItem, type WithId } from '../debts/calc'
+import { daysBetween, daysInMonth, isBankCharge, parseYmd, type DueItem, type WithId } from '../debts/calc'
 import { CATEGORY_BY_ID, merchantKey } from './categories'
 
 /* ───────────── Дедупликация ───────────── */
@@ -33,20 +33,27 @@ export interface MonthSummary {
   income: number
   expense: number
   debtPayments: number
+  /** проценты и штрафы банков (часть расходов) */
+  interest: number
+  /** пришло минус потратили: столько могло пойти на долги и накопления */
+  left: number
   byCategory: Record<string, number>
 }
 
 export function monthSummary(txs: Transaction[], month: string): MonthSummary {
-  const out: MonthSummary = { income: 0, expense: 0, debtPayments: 0, byCategory: {} }
+  const out: MonthSummary = { income: 0, expense: 0, debtPayments: 0, interest: 0, left: 0, byCategory: {} }
   for (const t of txs) {
-    if (!t.date.startsWith(month)) continue
+    // вторая сторона перевода уже учтена на другой карте
+    if (!t.date.startsWith(month) || t.counterpart) continue
     if (t.type === 'income') out.income += t.amountUah
     else if (t.type === 'expense') {
       out.expense += t.amountUah
+      if (isBankCharge(t)) out.interest += t.amountUah
       const c = t.categoryId ?? 'other'
       out.byCategory[c] = (out.byCategory[c] ?? 0) + t.amountUah
-    } else if (t.type === 'debt_payment' && !t.counterpart) out.debtPayments += t.amountUah
+    } else if (t.type === 'debt_payment') out.debtPayments += t.amountUah
   }
+  out.left = out.income - out.expense
   return out
 }
 

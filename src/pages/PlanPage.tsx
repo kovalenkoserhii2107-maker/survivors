@@ -8,6 +8,7 @@ import { formatMoney, formatMonth } from '../lib/format'
 import { simulatePlan, strategyOrder, type Strategy } from '../features/debts/calc'
 import { savePlan } from '../features/debts/data'
 import { useDebtsModel } from '../features/debts/model'
+import { paidIdsOf } from '../features/home/summary'
 
 export function PlanPage() {
   const { t, fmt, locale } = useI18n()
@@ -27,9 +28,10 @@ export function PlanPage() {
     return () => clearTimeout(id)
   }, [extra, plan.extraMonthly])
 
+  const paidIds = useMemo(() => paidIdsOf(m.payments), [m.payments])
   const other: Strategy = plan.strategy === 'avalanche' ? 'snowball' : 'avalanche'
-  const otherPlan = useMemo(() => simulatePlan(debts, { strategy: other, extraMonthly: plan.extraMonthly ?? 0, today, rates }), [debts, other, plan.extraMonthly, today, rates])
-  const minOnly = useMemo(() => simulatePlan(debts, { strategy: plan.strategy, extraMonthly: 0, minimumsOnly: true, today, rates, maxMonths: 360 }), [debts, plan.strategy, today, rates])
+  const otherPlan = useMemo(() => simulatePlan(debts, { strategy: other, extraMonthly: plan.extraMonthly ?? 0, today, rates, paidIds }), [debts, other, plan.extraMonthly, today, rates, paidIds])
+  const minOnly = useMemo(() => simulatePlan(debts, { strategy: plan.strategy, extraMonthly: 0, minimumsOnly: true, today, rates, maxMonths: 360, paidIds }), [debts, plan.strategy, today, rates, paidIds])
   const diff = otherPlan.totalInterest - r.totalInterest
   const stuck = debts.filter((d) => d.paymentType !== 'none' && minOnly.perDebt[d.id] && !minOnly.perDebt[d.id].closeMonth)
 

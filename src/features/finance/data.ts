@@ -239,9 +239,11 @@ export async function importRows(rows: ImportRow[], meta: { fileName: string; ba
 
 /* ───────────── Счета, лимиты, цели ───────────── */
 
-export async function saveAccount(id: string | null, data: Account): Promise<string> {
+/** balanceChanged — остаток ввели заново: запоминаем и день, и точное время (по нему видно, какие траты дня уже внутри). */
+export async function saveAccount(id: string | null, data: Account, balanceChanged = false): Promise<string> {
   const newId = id ?? `acc-${Date.now().toString(36)}`
-  await setDoc(docRef('accounts', newId), clean(data))
+  const stamp = balanceChanged ? { balanceDate: ymd(new Date()), balanceAt: serverTimestamp() as unknown as Timestamp } : {}
+  await setDoc(docRef('accounts', newId), clean({ ...data, ...stamp }))
   return newId
 }
 export const deleteAccount = (id: string) => setDoc(docRef('accounts', id), { archived: true }, { merge: true })

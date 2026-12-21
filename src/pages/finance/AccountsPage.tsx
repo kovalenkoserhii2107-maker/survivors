@@ -88,6 +88,7 @@ export function AccountPage() {
   const stored = f.allAccounts.find((a) => a.id === id)
   const [form, setForm] = useState<Account>(EMPTY)
   const [dirty, setDirty] = useState(false)
+  const [balanceTouched, setBalanceTouched] = useState(false)
 
   useEffect(() => {
     if (stored && !dirty) {
@@ -103,7 +104,7 @@ export function AccountPage() {
   }
   const save = async () => {
     if (!form.name.trim()) return
-    await saveAccount(isNew ? null : id, form)
+    await saveAccount(isNew ? null : id, form, isNew || balanceTouched)
     navigate('/finance/accounts', { replace: true })
   }
   const archive = async () => {
@@ -157,7 +158,7 @@ export function AccountPage() {
           value={form.balance}
           onChange={(v) => {
             set('balance', v ?? 0)
-            set('balanceDate', new Date().toISOString().slice(0, 10))
+            setBalanceTouched(true)
           }}
           suffix="₴"
         />

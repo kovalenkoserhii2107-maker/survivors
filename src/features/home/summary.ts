@@ -3,7 +3,7 @@
  * ближайшие платежи. Её используют и экран «Сегодня» на телефоне, и сервер для кухонного телевизора
  * (server/tv.ts) — поэтому цифры везде совпадают.
  */
-import type { Account, AppSettings, Debt, DebtPlan, DebtSnapshot, IncomeSource, Payment } from '../../types/models'
+import type { Account, AppSettings, Debt, DebtPlan, DebtSnapshot, IncomeSource, Payment, Transaction } from '../../types/models'
 import {
   addMonths,
   debtWarnings,
@@ -12,13 +12,16 @@ import {
   isOpen,
   expectedIncomes,
   isOwnMoneyAccount,
+  nextMonthOutlook,
   nextPayday,
   ownMoney,
   parseYmd,
+  payoffPace,
   plannedPayment,
   simulatePlan,
   spendToday,
   toUah,
+  unbookedPayments,
   ymd,
   type CashTx,
   type DueItem,
@@ -72,6 +75,25 @@ export function debtLeftShare(d: WithId<Debt>, rates: Rates, snapshots: DebtSnap
   return start > 0 ? uah / start : 1
 }
 
+/** id оплаченных платежей — чтобы план не вычитал их из остатка второй раз. */
+export const paidIdsOf = (payments: WithId<Payment>[]) => new Set(payments.filter((p) => p.status === 'paid').map((p) => p.id))
+
+/** Операция из базы → то, что нужно расчётам (одинаково на телефоне и на сервере). */
+export const toCashTx = (x: Transaction): CashTx => ({
+  date: x.date,
+  type: x.type,
+  amountUah: x.amountUah,
+  counterpart: x.counterpart,
+  accountId: x.accountId,
+  description: x.description,
+  categoryId: x.categoryId,
+  outgoing: x.outgoing,
+  who: x.who,
+  imported: Boolean(x.importBatchId || x.monoId),
+  // запись ещё не дошла до сервера — значит, она самая свежая
+  createdMs: x.createdAt?.toMillis?.() ?? Date.now(),
+})
+
 export function homeSummary(i: HomeInput) {
   const { debts, rates, today, settings, snapshots } = i
   const t = parseYmd(today)
@@ -79,7 +101,7 @@ export function homeSummary(i: HomeInput) {
   const [hy, hm] = addMonths(t.getFullYear(), t.getMonth(), 12)
   const items = i.items ?? dueItems(debts, i.payments, monthStart, dueDateIn(hy, hm, 31), rates)
   const planResult =
-    i.planResult ?? simulatePlan(debts, { strategy: i.plan?.strategy ?? 'avalanche', extraMonthly: i.plan?.extraMonthly ?? 0, today, rates })
+    i.planResult ?? simulatePlan(debts, { strategy: i.plan?.strategy ?? 'avalanche', extraMonthly: i.plan?.extraMonthly ?? 0, today, rates, paidIds: paidIdsOf(i.payments) })
 
   // срочное: просроченный платёж или карта за лимитом
   const warnings = debtWarnings(debts, items, today, settings?.reminderDays ?? 2)
@@ -90,6 +112,7 @@ export function homeSummary(i: HomeInput) {
   const card = settings?.spendCardDebtId ? debts.find((d) => d.id === settings.spendCardDebtId) : undefined
   const cardFree = card?.limit && !card.closedAt ? Math.max(0, toUah(card.limit - Math.max(0, card.balance), card.currency, rates)) : 0
   const creditAccountIds = new Set(i.accounts.filter((a) => a.type === 'credit').map((a) => a.id))
+  const livingAccountIds = new Set(card ? i.accounts.filter((a) => a.debtId === card.id).map((a) => a.id) : [])
   const cash = settings?.cashNow
   const cashAt = settings?.cashUpdatedAt?.toDate?.()
   // аванс, который ещё придёт до зарплаты, и неоплаченные платежи по долгам до неё
@@ -98,12 +121,19 @@ export function homeSummary(i: HomeInput) {
   const dueUah = payday ? items.filter((x) => x.status === 'planned' && x.dueDate < payday.date).reduce((a, x) => a + x.amountUah, 0) : 0
   // свои деньги — по остаткам счетов; если ни у одного счёта нет даты остатка — по введённому вручную
   const byAccounts = i.accounts.some((a) => isOwnMoneyAccount(a) && a.balanceDate)
-  const own = byAccounts ? ownMoney(i.accounts, i.txs, rates) : undefined
+  const counted = byAccounts ? ownMoney(i.accounts, i.txs, rates) : undefined
+  // платежи, отмеченные вручную после последнего остатка: деньги уже ушли, но банк об этом ещё не рассказал
+  const unbookedUah = counted ? unbookedPayments(i.payments, debts, i.accounts, i.txs, rates) : 0
+  const own = counted && { ...counted, total: counted.total - unbookedUah, outflow: counted.outflow + unbookedUah }
   const spend =
     payday && (own || cash != null)
       ? {
-          ...spendToday({ own, cashNow: cash ?? 0, cashAtMs: cashAt?.getTime() ?? 0, cashDate: cashAt ? ymd(cashAt) : today, txs: i.txs, today, payday: payday.date, cardFree, creditAccountIds, adjust: expectedUah - dueUah }),
+          ...spendToday({ own, cashNow: cash ?? 0, cashAtMs: cashAt?.getTime() ?? 0, cashDate: cashAt ? ymd(cashAt) : today, txs: i.txs, today, payday: payday.date, cardFree, creditAccountIds, livingAccountIds, adjust: expectedUah - dueUah }),
           expectedUah,
+          expected,
+          unbookedUah,
+          // регулярный доход без дня прихода в расчёт не входит — подсказываем указать день
+          noDay: i.incomes.filter((x) => !x.irregular && !x.dayOfMonth).map((x) => ({ id: x.id, name: x.name })),
           dueUah,
           cashNow: cash ?? 0,
           cashDate: cashAt ? ymd(cashAt) : today,
@@ -151,6 +181,8 @@ export function homeSummary(i: HomeInput) {
     totalUah,
     payoff: { paid, left: totalUah, pct, startTotal, monthItems, monthPaid, monthTotal: monthItems.length, nextDue, freedomMonth: fm, monthsLeft },
     upcoming,
+    pace: payoffPace(snapshots, planResult.timeline, totalUah, today),
+    nextMonth: nextMonthOutlook(i.incomes, items, today, rates),
     debtName: (id: string) => byId.get(id)?.name ?? id,
     openDebts: open
       .map((d) => ({ debt: d, uah: toUah(d.balance, d.currency, rates), left: debtLeftShare(d, rates, snapshots) }))

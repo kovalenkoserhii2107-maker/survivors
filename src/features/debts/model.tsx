@@ -23,6 +23,7 @@ import {
   type WithId,
 } from './calc'
 import { markPaid, unmarkPaid, useDebtsData } from './data'
+import { paidIdsOf } from '../home/summary'
 import { useConfirm } from '../../components/ActionSheet'
 
 
@@ -57,8 +58,8 @@ export function useDebtsModel() {
   const items = useMemo(() => dueItems(debts, payments, monthStart, horizonEnd, rates), [debts, payments, monthStart, horizonEnd, rates])
 
   const planResult = useMemo(
-    () => simulatePlan(debts, { strategy: plan.strategy, extraMonthly: plan.extraMonthly ?? 0, today, rates }),
-    [debts, plan.strategy, plan.extraMonthly, today, rates],
+    () => simulatePlan(debts, { strategy: plan.strategy, extraMonthly: plan.extraMonthly ?? 0, today, rates, paidIds: paidIdsOf(payments) }),
+    [debts, payments, plan.strategy, plan.extraMonthly, today, rates],
   )
 
   const reminderDays = settings?.reminderDays ?? 2
