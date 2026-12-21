@@ -51,7 +51,7 @@ export function BudgetsPage() {
           <Row key={c.id} icon={<CategoryIcon id={c.id} />}>
             <label className="flex min-w-0 flex-1 items-center gap-3">
               <span className="min-w-0 flex-1">
-                <span className="block truncate">{c[lang]}</span>
+                <span className="block">{c[lang]}</span>
                 {last.byCategory[c.id] ? (
                   <span className="block text-[13px] text-muted">{fmt(t.budget.spentLast, { sum: formatMoney(last.byCategory[c.id], locale) })}</span>
                 ) : null}
@@ -64,7 +64,7 @@ export function BudgetsPage() {
                   setDraft((d) => ({ ...d, [c.id]: e.target.value }))
                   setTouched(true)
                 }}
-                className="w-28 bg-transparent text-right outline-none placeholder:text-faint"
+                className="w-20 bg-transparent text-right outline-none placeholder:text-faint"
               />
               <span className="text-muted">₴</span>
             </label>

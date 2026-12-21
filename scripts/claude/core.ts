@@ -429,7 +429,7 @@ function opPayment(c: Ctx, op: Extract<Op, { type: 'payment' }>, debts: WithId<D
 function opBalance(c: Ctx, op: Extract<Op, { type: 'account_balance' }>, accounts: WithId<Account>[]) {
   const acc = accounts.find((a) => a.id === op.accountId)
   if (!acc) fail(`Нет счёта ${op.accountId}`)
-  c.update(ref(`accounts/${acc.id}`), { balance: op.balance, balanceDate: op.date ?? today() })
+  c.update(ref(`accounts/${acc.id}`), { balance: op.balance, balanceDate: op.date ?? today(), balanceAt: FieldValue.serverTimestamp() })
   c.undo.push({ action: 'restore', path: `accounts/${acc.id}`, data: bare(acc) })
   c.lines.push(`Остаток «${acc.name}»: ${money(op.balance, acc.currency)}`)
 }

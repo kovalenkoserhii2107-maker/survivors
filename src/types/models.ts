@@ -111,6 +111,8 @@ export interface Account {
   monoAccountId?: string
   /** когда обновляли остаток */
   balanceDate?: ISODate
+  /** точное время обновления остатка: по нему понимаем, учтены ли операции того же дня */
+  balanceAt?: Timestamp
   order?: number
 }
 

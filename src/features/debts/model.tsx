@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Check } from 'lucide-react'
 import { useAuth } from '../../auth/AuthProvider'
 import { useI18n } from '../../i18n'
-import { formatDay, formatMoney, formatMonth } from '../../lib/format'
+import { formatDay, formatMoney, formatMonth, formatMonthIn } from '../../lib/format'
 import type { Debt } from '../../types/models'
 import {
   addMonths,
@@ -23,6 +23,7 @@ import {
   type WithId,
 } from './calc'
 import { markPaid, unmarkPaid, useDebtsData } from './data'
+import { debtLeftShare, paidIdsOf } from '../home/summary'
 import { useConfirm } from '../../components/ActionSheet'
 
 
@@ -57,8 +58,8 @@ export function useDebtsModel() {
   const items = useMemo(() => dueItems(debts, payments, monthStart, horizonEnd, rates), [debts, payments, monthStart, horizonEnd, rates])
 
   const planResult = useMemo(
-    () => simulatePlan(debts, { strategy: plan.strategy, extraMonthly: plan.extraMonthly ?? 0, today, rates }),
-    [debts, plan.strategy, plan.extraMonthly, today, rates],
+    () => simulatePlan(debts, { strategy: plan.strategy, extraMonthly: plan.extraMonthly ?? 0, today, rates, paidIds: paidIdsOf(payments) }),
+    [debts, payments, plan.strategy, plan.extraMonthly, today, rates],
   )
 
   const reminderDays = settings?.reminderDays ?? 2
@@ -133,6 +134,52 @@ export function useWarningText(debts: WithId<Debt>[], today: string) {
   }
 }
 
+/**
+ * Сколько ещё осталось по долгу. Рассрочка — по делению на каждый платёж, остальное — полоска.
+ * Цвет один на всю полоску: чем меньше осталось, тем зеленее.
+ */
+export function DebtProgress({ debt: d, model: m, title }: { debt: WithId<Debt>; model: DebtsModel; title?: boolean }) {
+  const { t, fmt, locale } = useI18n()
+  const money = (v: number) => formatMoney(v, locale, d.currency)
+  const left = debtLeftShare(d, m.rates, m.snapshots)
+  const over = Boolean(d.limit && d.balance > d.limit)
+  const color = over ? 'var(--red)' : debtColor(left)
+  const close = m.planResult.perDebt[d.id]?.closeMonth
+  const pay = plannedPayment(d)
+  const parts = d.kind === 'installment' && d.totalPayments && d.totalPayments <= 24 && pay > 0 ? d.totalPayments : 0
+  const partsLeft = parts ? Math.round(left * parts) : 0
+
+  let text: string
+  if (d.kind === 'credit_card' && d.limit) text = over ? fmt(t.money.overLimit, { sum: money(d.balance - d.limit) }) : fmt(t.money.freeLimit, { sum: money(d.limit - d.balance) })
+  else if (parts) text = fmt(t.money.paidN, { n: parts - partsLeft, total: parts })
+  else text = pay > 0 ? fmt(t.money.perMonth, { sum: money(pay) }) : t.money.noSchedule
+  const end = d.kind === 'installment' && d.endDate ? d.endDate.slice(0, 7) : close
+
+  return (
+    <span className="min-w-0 flex-1">
+      {title && (
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="truncate font-semibold">{d.name}</span>
+          <span className={`tabular shrink-0 font-bold ${over ? 'text-red' : ''}`}>{money(d.balance)}</span>
+        </span>
+      )}
+      <span className="my-2 flex h-2.5 gap-[3px]" aria-hidden="true">
+        {parts ? (
+          Array.from({ length: parts }, (_, i) => <span key={i} className="h-full flex-1 rounded-full" style={{ background: i < partsLeft ? color : 'var(--surface-2)' }} />)
+        ) : (
+          <span className="h-full flex-1 overflow-hidden rounded-full bg-surface-2">
+            <span className="block h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.max(3, Math.min(100, left * 100))}%`, background: color }} />
+          </span>
+        )}
+      </span>
+      <span className="flex justify-between gap-3 text-[14px] leading-[19px] text-muted">
+        <span className="truncate">{text}</span>
+        {end && <span className="shrink-0">{fmt(t.plan.closes, { month: formatMonthIn(end, locale) })}</span>}
+      </span>
+    </span>
+  )
+}
+
 /** Кружок «оплачено» — нажали, и платёж отмечен у обоих. */
 export function PaidToggle({ item, debt, today }: { item: DueItem; debt?: WithId<Debt>; today: string }) {
   const { user } = useAuth()
@@ -187,7 +234,7 @@ export function PaymentRow({ item, debt, today, showDate = true }: { item: DueIt
   const sub = paid
     ? fmt(t.debts.paidBy, { name: item.payment?.paidBy ?? '' })
     : showDate
-      ? `${formatDay(item.dueDate, locale, true)} · ${rel(today, item.dueDate)}`
+      ? `${formatDay(item.dueDate, locale, true)}, ${rel(today, item.dueDate)}`
       : rel(today, item.dueDate)
 
   return (

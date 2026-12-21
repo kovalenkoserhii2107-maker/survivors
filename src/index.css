@@ -1,20 +1,27 @@
 @import "tailwindcss";
 
 /*
- * «Светлый и спокойный» стиль: тёплый светлый фон, белые карточки, тёмный текст,
- * один глубокий зелёный акцент. Шрифт Manrope (кириллица), без сети — системный.
- * Тёмная тема — тёплая, переключается по настройке iPhone.
+ * «Светлый и спокойный» стиль: светлый фон с каплей зелени, белые карточки, тёмный текст,
+ * один глубокий зелёный акцент и одна тёмно-зелёная панель с главным числом экрана. Шрифт Manrope (кириллица), без сети — системный.
+ * Тёмная тема переключается по настройке iPhone.
  * Имя --blue оставлено для совместимости: это главный акцент (ссылки, кнопки-действия).
  */
 :root {
-  --bg: #f6f4ef;
+  --bg: #eff3ee;
   --surface: #ffffff;
-  --surface-2: #ece8df;
-  --ink: #1c1b18;
-  --muted: #6f6b62;
-  --faint: #b3ada1;
-  --line: #e7e2d8;
-  --bar: rgba(246, 244, 239, 0.9);
+  --surface-2: #e3e9e2;
+  --ink: #15201a;
+  --muted: #5c6a61;
+  --faint: #9caaa1;
+  --line: #e1e8e1;
+  --bar: rgba(239, 243, 238, 0.9);
+  /* панель «сегодня можно потратить» и «осталось долга» — единственная тёмная поверхность */
+  --panel: #164a35;
+  --panel-ink: #ffffff;
+  --panel-muted: #b4d2c1;
+  --panel-track: rgba(255, 255, 255, 0.16);
+  --panel-fill: #c9ec9c;
+  --panel-warn: #ffc0ae;
   --blue: #1f6b4a;
   --green: #22855a;
   --red: #c4432c;
@@ -22,21 +29,23 @@
   --indigo: #5b55b5;
   --teal: #2f8c93;
   --pink: #c24d72;
-  --gray: #8e897e;
-  --soft-green: #e6efe8;
+  --gray: #7d8a82;
+  --soft-green: #dfeee3;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #161512;
-    --surface: #211f1b;
-    --surface-2: #2d2b26;
-    --ink: #f3f0e8;
-    --muted: #a9a397;
-    --faint: #6b665c;
-    --line: #34312b;
-    --bar: rgba(22, 21, 18, 0.88);
+    --bg: #0e1411;
+    --surface: #19211c;
+    --surface-2: #28322c;
+    --ink: #eef3ee;
+    --muted: #9fada4;
+    --faint: #66746b;
+    --line: #29332d;
+    --bar: rgba(14, 20, 17, 0.88);
+    --panel: #1b4a37;
+    --panel-muted: #b0cdbd;
     --blue: #7cc59d;
     --green: #7cc59d;
     --red: #ec8470;
@@ -44,8 +53,8 @@
     --indigo: #9d97f0;
     --teal: #6cc3c9;
     --pink: #ef8aab;
-    --gray: #8e897e;
-    --soft-green: #1f2b24;
+    --gray: #87948b;
+    --soft-green: #1d2f25;
     color-scheme: dark;
   }
 }
@@ -68,6 +77,12 @@
   --color-pink: var(--pink);
   --color-gray: var(--gray);
   --color-soft-green: var(--soft-green);
+  --color-panel: var(--panel);
+  --color-panel-ink: var(--panel-ink);
+  --color-panel-muted: var(--panel-muted);
+  --color-panel-track: var(--panel-track);
+  --color-panel-fill: var(--panel-fill);
+  --color-panel-warn: var(--panel-warn);
   --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
 }
 
@@ -112,19 +127,25 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-input,
-select,
-textarea,
-button {
-  font: inherit;
-  letter-spacing: inherit;
-}
+/*
+ * В слое base: иначе эти правила перебивали бы размеры и жирность, заданные классами
+ * (кнопки были тонкими, сумма в «Записать трату» — мелкой).
+ */
+@layer base {
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+    letter-spacing: inherit;
+  }
 
-/* iOS увеличивает страницу, если шрифт поля < 16px — не даём */
-input,
-select,
-textarea {
-  font-size: 17px;
+  /* iOS увеличивает страницу, если шрифт поля < 16px — не даём */
+  input,
+  select,
+  textarea {
+    font-size: 17px;
+  }
 }
 
 /* Нажатие строки списка — серая подсветка, как в iOS */
@@ -135,4 +156,34 @@ textarea {
 /* Разделитель между строками списка — с отступом слева до текста, как в iOS */
 .ios-row + .ios-row .ios-row-inner {
   box-shadow: inset 0 0.5px 0 var(--line);
+}
+
+/* Видимая рамка при управлении с клавиатуры */
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
+/* Один момент движения: столбики дней «наливаются» при открытии «Сегодня» */
+@keyframes day-fill {
+  from {
+    transform: scaleY(0);
+  }
+}
+.day-fill {
+  transform-origin: bottom;
+  animation: day-fill 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

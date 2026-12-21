@@ -45,7 +45,7 @@ export function useDebtsData() {
   )
 
   return {
-    loading: debts.loading || settings.loading,
+    loading: debts.loading || settings.loading || payments.loading || incomes.loading,
     debts: sortedDebts as WithId<Debt>[],
     payments: payments.data as WithId<Payment>[],
     incomes: incomes.data as WithId<IncomeSource>[],

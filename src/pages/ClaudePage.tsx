@@ -7,6 +7,30 @@ import { formatDateTime } from '../lib/format'
 import { CLAUDE_URL, undoLog, useClaudeLog } from '../features/claude/data'
 import { useFamily } from '../features/finance/ui'
 
+const SHORT = 3
+
+/** Что записано: без технических путей базы и не больше трёх строк, остальное по нажатию. */
+function Lines({ lines }: { lines: string[] }) {
+  const { t, fmt } = useI18n()
+  const [open, setOpen] = useState(false)
+  const human = lines.filter((l) => !/^(Изменено|Удалено): [\w-]+\//.test(l))
+  const shown = open ? human : human.slice(0, SHORT)
+  return (
+    <>
+      {shown.map((l, i) => (
+        <span key={i} className="block text-[15px] leading-[21px] text-muted">
+          {l}
+        </span>
+      ))}
+      {human.length > shown.length && (
+        <button type="button" onClick={() => setOpen(true)} className="py-1 text-[15px] font-semibold text-blue active:opacity-60">
+          {fmt(t.claude.more, { n: human.length - shown.length })}
+        </button>
+      )}
+    </>
+  )
+}
+
 /** «Claude»: что Claude записал в приложение из ваших чатов, с отменой. */
 export function ClaudePage() {
   const { t, locale } = useI18n()
@@ -31,7 +55,7 @@ export function ClaudePage() {
 
   return (
     <Page title={t.claude.title}>
-      <a href={CLAUDE_URL} target="_blank" rel="noreferrer" className="flex h-[50px] items-center justify-center gap-2 rounded-[18px] bg-ink px-5 text-[17px] font-bold text-bg active:opacity-70">
+      <a href={CLAUDE_URL} target="_blank" rel="noreferrer" className="flex h-[54px] items-center justify-center gap-2 rounded-[18px] bg-ink px-5 text-[17px] font-bold text-bg active:opacity-70">
         <MessageCircle size={20} /> {t.claude.open}
       </a>
 
@@ -50,15 +74,11 @@ export function ClaudePage() {
               <span className="ios-row-inner flex min-w-0 flex-1 items-start gap-2 py-[11px] pr-4">
                 <span className="min-w-0 flex-1">
                   <span className={`block leading-[22px] ${x.undone ? 'text-muted line-through' : 'font-semibold'}`}>{x.summary}</span>
-                  {!x.undone && x.lines?.map((l, i) => (
-                    <span key={i} className="block text-[14px] leading-5 text-muted">
-                      {l}
-                    </span>
-                  ))}
-                  <span className="mt-0.5 block text-[12px] text-faint">
+                  {!x.undone && <Lines lines={x.lines ?? []} />}
+                  <span className="mt-0.5 block text-[13px] text-muted">
                     {x.by}
-                    {x.at ? ` · ${formatDateTime(x.at.toDate(), locale)}` : ''}
-                    {x.undone ? ` · ${t.claude.undone}${x.undoneBy ? ` (${x.undoneBy})` : ''}` : ''}
+                    {x.at ? `, ${formatDateTime(x.at.toDate(), locale)}` : ''}
+                    {x.undone ? `, ${t.claude.undone}${x.undoneBy ? ` (${x.undoneBy})` : ''}` : ''}
                   </span>
                 </span>
                 {!x.undone && (

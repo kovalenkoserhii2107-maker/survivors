@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { CalendarPlus, ChevronLeft, ChevronRight, FileText, Landmark } from 'lucide-react'
+import { CalendarPlus, FileText, Landmark } from 'lucide-react'
 import { useI18n } from '../i18n'
-import { ActionRow, Group, IconTile, Page, Row } from '../components/ui'
+import { ActionRow, Group, IconTile, MonthSwitch, Page, Row } from '../components/ui'
 import { formatDay, formatMoney, formatMonth } from '../lib/format'
 import { addMonths, daysInMonth, ym } from '../features/debts/calc'
 import { PaymentRow, useDebtsModel } from '../features/debts/model'
@@ -67,20 +67,12 @@ export function CalendarPage() {
   }
 
   return (
-    <Page title={t.cal.title} back={{ to: '/money?tab=debts', label: t.nav.money }}>
+    <Page title={t.cal.title} back={{ to: '/debts', label: t.nav.debts }}>
       <section className="rounded-[22px] bg-surface p-3">
-        <div className="mb-2 flex items-center justify-between px-1">
-          <span className="text-[17px] font-semibold capitalize">{formatMonth(month, locale)}</span>
-          <span className="flex gap-4 text-blue">
-            <button onClick={() => go(-1)} aria-label="prev" className="active:opacity-50">
-              <ChevronLeft size={24} />
-            </button>
-            <button onClick={() => go(1)} aria-label="next" className="active:opacity-50">
-              <ChevronRight size={24} />
-            </button>
-          </span>
+        <div className="mb-1 px-1">
+          <MonthSwitch label={formatMonth(month, locale)} onPrev={() => go(-1)} onNext={() => go(1)} />
         </div>
-        <div className="grid grid-cols-7 text-center text-[11px] font-semibold uppercase text-faint">
+        <div className="grid grid-cols-7 text-center text-[13px] font-medium text-muted">
           {t.cal.weekdays.split(',').map((w) => (
             <span key={w} className="py-1">
               {w}
@@ -100,7 +92,7 @@ export function CalendarPage() {
               <button key={key} onClick={() => setSelected(isSel ? null : key)} className="flex flex-col items-center py-1">
                 <span
                   className={`grid size-9 place-items-center rounded-full text-[17px] ${
-                    isSel ? 'bg-ink text-bg font-semibold' : isToday ? 'bg-red text-white font-semibold' : ''
+                    isSel ? 'bg-ink text-bg font-semibold' : isToday ? 'bg-blue text-bg font-semibold' : ''
                   }`}
                 >
                   {d}
@@ -117,11 +109,25 @@ export function CalendarPage() {
         </div>
       </section>
 
-      <Group>
-        <Row title={t.cal.total} detail={<span className="font-semibold text-ink">{formatMoney(total, locale)}</span>} />
-        <Row title={t.cal.paid} detail={<span className="text-green">{formatMoney(paid, locale)}</span>} />
-        <Row title={t.cal.left} detail={<span className="text-orange">{formatMoney(total - paid, locale)}</span>} />
-      </Group>
+      {total > 0 && (
+        <section className="rounded-[22px] bg-surface p-4">
+          <span className="flex items-baseline justify-between">
+            <span className="text-muted">{total - paid > 0.5 ? t.cal.left : t.today.allPaid}</span>
+            <span className="tabular text-[24px] font-extrabold tracking-[-0.6px]">{total - paid > 0.5 ? formatMoney(total - paid, locale) : formatMoney(total, locale)}</span>
+          </span>
+          <span className="my-2.5 block h-2.5 overflow-hidden rounded-full bg-surface-2">
+            <span className="block h-full rounded-full bg-green" style={{ width: `${(paid / total) * 100}%` }} />
+          </span>
+          <span className="tabular flex justify-between text-[14px] text-muted">
+            <span>
+              {t.cal.paid} {formatMoney(paid, locale)}
+            </span>
+            <span>
+              {t.cal.total} {formatMoney(total, locale)}
+            </span>
+          </span>
+        </section>
+      )}
 
       {dates.length === 0 && (
         <Group>

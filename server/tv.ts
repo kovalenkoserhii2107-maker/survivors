@@ -15,7 +15,7 @@ import { cert, getApps, initializeApp } from 'firebase-admin/app'
 import { getFirestore, type Firestore, type Query } from 'firebase-admin/firestore'
 import { ROOT, serviceAccount } from '../scripts/claude/core'
 import { addMonths, dueDateIn, parseYmd, ymd, type WithId } from '../src/features/debts/calc'
-import { cashFrom, homeSummary, tvData, type TvData } from '../src/features/home/summary'
+import { cashFrom, homeSummary, toCashTx, tvData, type TvData } from '../src/features/home/summary'
 import type { Account, AppSettings, Debt, DebtPlan, DebtSnapshot, IncomeSource, Payment, Transaction } from '../src/types/models'
 
 const CACHE_MS = 4 * 60_000
@@ -71,18 +71,7 @@ async function build(withClaude: boolean) {
     rates,
     today,
     accounts: accounts.filter((a) => !a.archived),
-    txs: txs.map((x) => ({
-      date: x.date,
-      type: x.type,
-      amountUah: x.amountUah,
-      counterpart: x.counterpart,
-      accountId: x.accountId,
-      description: x.description,
-      categoryId: x.categoryId,
-      outgoing: x.outgoing,
-      who: x.who,
-      createdMs: x.createdAt?.toMillis?.() ?? 0,
-    })),
+    txs: txs.map(toCashTx),
   })
 
   return {

@@ -1,238 +1,56 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Archive, CalendarDays, ChartLine, ChartPie, ChevronLeft, ChevronRight, CreditCard, FileUp, Plus, Target } from 'lucide-react'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { ChartPie, CreditCard, FileUp, Gauge, Plus, Target } from 'lucide-react'
 import { useI18n } from '../i18n'
-import { ActionRow, Group, IconTile, Page, Row, Segmented } from '../components/ui'
-import { formatDay, formatMoney, formatMonth } from '../lib/format'
-import { useLiveCollection } from '../lib/hooks'
-import type { DebtArchiveItem, DebtKind } from '../types/models'
-import { addMonths, isOpen, plannedPayment, toUah, ym } from '../features/debts/calc'
-import { debtColor, useDebtsModel } from '../features/debts/model'
+import { ActionRow, Group, IconTile, MonthSwitch, Page, Row, Segmented, Tiles } from '../components/ui'
+import { formatMoney, formatMonth } from '../lib/format'
+import { addMonths, ym } from '../features/debts/calc'
+import { useDebtsModel } from '../features/debts/model'
 import { budgetForecast, goalPlan, monthSummary } from '../features/finance/calc'
 import { addToGoal, limitsFor, useFinanceData } from '../features/finance/data'
-import { FopTab } from './FopPages'
 import { CategoryIcon, QuickAddSheet, TxRow, dayHeader, useCategoryName } from '../features/finance/ui'
+import { FopTab } from './FopPages'
 
-type Tab = 'debts' | 'spend' | 'fop'
+type Tab = 'family' | 'fop'
 
-/** «Деньги»: долги и траты на одном экране с переключателем. */
+/** «Деньги»: месяц семьи (пришло, потратили, осталось) и ФОП. */
 export function MoneyPage() {
   const { t } = useI18n()
-  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const p = params.get('tab')
-  const tab: Tab = p === 'debts' || p === 'fop' ? p : 'spend'
   const [adding, setAdding] = useState(false)
+  // старая ссылка: долги теперь на своей вкладке
+  if (p === 'debts') return <Navigate to="/debts" replace />
+  const tab: Tab = p === 'fop' ? 'fop' : 'family'
 
   return (
     <Page
       title={t.money.title}
       action={
-        tab !== 'fop' && <button
-          onClick={() => (tab === 'debts' ? navigate('/debts/new') : setAdding(true))}
-          className="mb-1.5 text-blue active:opacity-50"
-          aria-label={tab === 'debts' ? t.debts.add : t.finance.add}
-        >
-          <Plus size={28} strokeWidth={2.2} />
-        </button>
+        tab === 'family' && (
+          <button type="button" onClick={() => setAdding(true)} className="mb-0.5 grid size-10 place-items-center rounded-full bg-ink text-bg active:opacity-70" aria-label={t.finance.add}>
+            <Plus size={22} strokeWidth={2.4} />
+          </button>
+        )
       }
     >
-      <div className="-mt-2">
-        <Segmented
-          value={tab}
-          onChange={(v) => setParams(v === 'spend' ? {} : { tab: v }, { replace: true })}
-          options={[
-            { value: 'spend', label: t.money.spend },
-            { value: 'debts', label: t.money.debts },
-            { value: 'fop', label: t.money.fop },
-          ]}
-        />
-      </div>
-      {tab === 'debts' ? <Debts /> : tab === 'fop' ? <FopTab /> : <Spend adding={adding} setAdding={setAdding} />}
+      <Segmented
+        value={tab}
+        onChange={(v) => setParams(v === 'family' ? {} : { tab: v }, { replace: true })}
+        options={[
+          { value: 'family', label: t.money.family },
+          { value: 'fop', label: t.money.fop },
+        ]}
+      />
+      {tab === 'fop' ? <FopTab /> : <Family adding={adding} setAdding={setAdding} />}
     </Page>
   )
 }
 
-const KIND_ORDER: DebtKind[] = ['credit_card', 'installment', 'mortgage', 'loan', 'personal']
-const KIND_COLOR: Record<DebtKind, string> = {
-  credit_card: 'var(--red)',
-  installment: 'var(--orange)',
-  mortgage: 'var(--indigo)',
-  loan: 'var(--teal)',
-  personal: 'var(--gray)',
-}
+/** Сколько дней операций показываем сразу; остальное — по кнопке. */
+const DAYS_SHOWN = 4
 
-/** Полоска «сколько ещё осталось»: вся одного цвета, цвет зависит от доли. */
-function Bar({ value, over, className = '' }: { value: number; over?: boolean; className?: string }) {
-  const v = Math.max(0.03, Math.min(1, value))
-  const pct = Math.round(Math.min(1, value) * 100)
-  const color = over ? 'var(--red)' : debtColor(value)
-  return (
-    <span className={`flex items-center gap-2 ${className}`}>
-      <span className="block h-2.5 flex-1 overflow-hidden rounded-full bg-surface-2">
-        <span className="block h-full rounded-full transition-[width,background-color] duration-500" style={{ width: over ? '100%' : `${v * 100}%`, background: color }} />
-      </span>
-      {/* цифра того же цвета, чуть темнее — чтобы жёлтый читался на светлом фоне */}
-      <span className="tabular w-9 shrink-0 text-right text-[12px] font-bold" style={{ color: `color-mix(in srgb, ${color} 78%, black)` }}>
-        {pct}%
-      </span>
-    </span>
-  )
-}
-
-function Debts() {
-  const { t, fmt, locale } = useI18n()
-  const navigate = useNavigate()
-  const m = useDebtsModel()
-  const archive = useLiveCollection<DebtArchiveItem>('debtArchive')
-  const money = (v: number) => formatMoney(v, locale)
-  const open = m.debts.filter(isOpen)
-  const closed = m.debts.filter((d) => !isOpen(d))
-  const uah = (d: (typeof open)[number]) => toUah(d.balance, d.currency, m.rates)
-
-  // с чего начинали: самый ранний снимок (общий и по каждому долгу)
-  const first = m.snapshots[0]
-  const startTotal = Math.max(first?.totalUah ?? 0, m.totalUah)
-  const paidTotal = Math.max(0, startTotal - m.totalUah)
-  const startOf = (id: string, bal: number) => Math.max(bal, ...m.snapshots.map((s) => s.byDebt?.[id] ?? 0))
-  const monthly = open.reduce((a, d) => a + toUah(plannedPayment(d), d.currency, m.rates), 0)
-
-  const byKind = KIND_ORDER.map((kind) => {
-    const list = open.filter((d) => d.kind === kind).sort((a, b) => uah(b) - uah(a))
-    return { kind, list, sum: list.reduce((a, d) => a + uah(d), 0) }
-  }).filter((g) => g.list.length)
-
-  /** подпись и заполнение полоски для одного долга */
-  const progress = (d: (typeof open)[number]) => {
-    const close = m.planResult.perDebt[d.id]?.closeMonth
-    const closeText = close ? fmt(t.money.closeBy, { month: formatMonth(close, locale) }) : ''
-    if (d.kind === 'credit_card' && d.limit) {
-      const over = d.balance > d.limit
-      return {
-        value: d.balance / d.limit,
-        text: over
-          ? fmt(t.money.overLimit, { sum: formatMoney(d.balance - d.limit, locale, d.currency) })
-          : fmt(t.money.ofLimit, { pct: Math.round((d.balance / d.limit) * 100), limit: formatMoney(d.limit, locale, d.currency) }),
-        close: closeText,
-      }
-    }
-    const pay = plannedPayment(d)
-    if (d.kind === 'installment' && d.totalPayments && pay > 0) {
-      const left = Math.min(d.totalPayments, Math.ceil(d.balance / pay - 0.01))
-      return {
-        value: left / d.totalPayments,
-        text: fmt(t.money.paymentsLeft, { left, total: d.totalPayments, sum: formatMoney(pay, locale, d.currency) }),
-        close: d.endDate ? fmt(t.money.closeBy, { month: formatMonth(d.endDate.slice(0, 7), locale) }) : closeText,
-      }
-    }
-    const start = startOf(d.id, uah(d))
-    const paid = start - uah(d)
-    return {
-      value: start > 0 ? uah(d) / start : 1,
-      text: paid > 0.5 ? fmt(t.money.paidSoFar, { sum: money(paid) }) : pay > 0 ? fmt(t.money.perMonth, { sum: formatMoney(pay, locale, d.currency) }) : t.money.noSchedule,
-      close: closeText,
-    }
-  }
-
-  return (
-    <>
-      {/* Итог: сколько осталось, из чего состоит, когда свобода */}
-      <section className="flex flex-col gap-4 rounded-[22px] bg-surface p-4">
-        <div>
-          <p className="text-[15px] text-muted">{t.money.leftToPay}</p>
-          <p className="tabular text-[34px] font-extrabold leading-tight tracking-[-1px]">{m.loading ? '—' : money(m.totalUah)}</p>
-          {paidTotal > 0.5 && first && (
-            <p className="text-[14px] font-semibold text-green">
-              {fmt(t.money.paidSince, { sum: money(paidTotal), month: formatMonth(first.month, locale) })}
-            </p>
-          )}
-        </div>
-
-        {m.totalUah > 0 && (
-          <div className="flex flex-col gap-2.5">
-            <span className="flex h-3 gap-[3px] overflow-hidden rounded-full">
-              {byKind.map((g) => (
-                <span key={g.kind} className="h-full first:rounded-l-full last:rounded-r-full" style={{ width: `${(g.sum / m.totalUah) * 100}%`, background: KIND_COLOR[g.kind] }} />
-              ))}
-            </span>
-            <span className="flex flex-col gap-1.5">
-              {byKind.map((g) => (
-                <span key={g.kind} className="flex items-center gap-2 text-[14px]">
-                  <span className="size-2.5 shrink-0 rounded-full" style={{ background: KIND_COLOR[g.kind] }} />
-                  <span className="flex-1 text-muted">{t.kinds[g.kind]}</span>
-                  <span className="tabular font-semibold">{money(g.sum)}</span>
-                  <span className="tabular w-10 text-right text-faint">{Math.round((g.sum / m.totalUah) * 100)}%</span>
-                </span>
-              ))}
-            </span>
-          </div>
-        )}
-
-        <div className="grid grid-cols-3 gap-2 border-t border-line pt-3">
-          <div>
-            <p className="text-[12px] text-muted">{t.money.monthly}</p>
-            <p className="tabular text-[16px] font-bold">{money(monthly)}</p>
-          </div>
-          <div>
-            <p className="text-[12px] text-muted">{t.money.interestShort}</p>
-            <p className="tabular text-[16px] font-bold text-red">{money(m.interestUah)}</p>
-          </div>
-          <div>
-            <p className="text-[12px] text-muted">{t.money.freedomShort}</p>
-            <p className="text-[16px] font-bold text-blue">{m.planResult.freedomMonth ? formatMonth(m.planResult.freedomMonth, locale) : '—'}</p>
-          </div>
-        </div>
-      </section>
-
-      {byKind.map(({ kind, list, sum }) => (
-        <Group
-          key={kind}
-          header={
-            <span className="flex justify-between">
-              <span>{t.kinds[kind]}</span>
-              {list.length > 1 && <span className="tabular normal-case">{money(sum)}</span>}
-            </span>
-          }
-        >
-          {list.map((d) => {
-            const p = progress(d)
-            return (
-              <Row key={d.id} chevron onClick={() => navigate(`/debts/${d.id}`)}>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline justify-between gap-2">
-                    <span className="truncate font-semibold">{d.name}</span>
-                    <span className={`tabular shrink-0 font-bold ${d.limit && d.balance > d.limit ? 'text-red' : ''}`}>{formatMoney(d.balance, locale, d.currency)}</span>
-                  </span>
-                  <Bar value={p.value} over={!!d.limit && d.balance > d.limit} className="my-2" />
-                  <span className="flex justify-between gap-2 text-[13px] leading-[18px] text-muted">
-                    <span className="truncate">{p.text}</span>
-                    <span className="shrink-0">{p.close}</span>
-                  </span>
-                </span>
-              </Row>
-            )
-          })}
-        </Group>
-      ))}
-
-      <Group>
-        <Row icon={<IconTile Icon={ChartLine} color="var(--green)" />} title={t.debts.plan} detail={m.plan.strategy === 'avalanche' ? t.plan.avalanche : t.plan.snowball} chevron onClick={() => navigate('/plan')} />
-        <Row icon={<IconTile Icon={CalendarDays} color="var(--red)" />} title={t.debts.calendar} chevron onClick={() => navigate('/calendar')} />
-        {archive.data.length > 0 && <Row icon={<IconTile Icon={Archive} color="var(--indigo)" />} title={t.archive.title} chevron onClick={() => navigate('/debts/archive')} />}
-      </Group>
-
-      {closed.length > 0 && (
-        <Group header={t.debt.closed}>
-          {closed.map((d) => (
-            <Row key={d.id} title={<span className="text-muted line-through">{d.name}</span>} detail={d.closedAt ? formatDay(d.closedAt, locale) : ''} chevron onClick={() => navigate(`/debts/${d.id}`)} />
-          ))}
-        </Group>
-      )}
-    </>
-  )
-}
-
-function Spend({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean) => void }) {
+function Family({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean) => void }) {
   const { t, fmt, locale } = useI18n()
   const navigate = useNavigate()
   const f = useFinanceData()
@@ -243,16 +61,26 @@ function Spend({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean)
     const n = new Date()
     return [n.getFullYear(), n.getMonth()]
   })
+  const [all, setAll] = useState(false)
   const month = ym(y, m0)
+  const isCurrent = m.today.startsWith(month)
   const sum = useMemo(() => monthSummary(f.txs, month), [f.txs, month])
+  // прошлый месяц к этому же дню — чтобы сравнение было честным
+  const prev = useMemo(() => {
+    const [py, pm] = addMonths(y, m0, -1)
+    const day = isCurrent ? m.today.slice(8) : '31'
+    return monthSummary(f.txs.filter((x) => x.date.slice(8) <= day), ym(py, pm))
+  }, [f.txs, y, m0, isCurrent, m.today])
+
   const { limits } = limitsFor(f.budgets, month)
   const limited = Object.entries(limits).filter(([, v]) => v > 0)
-  // без лимитов показываем самые большие категории трат
-  const topCats = Object.entries(sum.byCategory)
-    .sort(([, a], [, b]) => b - a)
-    .slice(0, 5)
+  const topCats = Object.entries(sum.byCategory).sort(([, a], [, b]) => b - a)
+  const maxCat = topCats[0]?.[1] ?? 1
+  const rest = topCats.filter(([c]) => !limits[c]).slice(0, limited.length ? 3 : 6)
+
   const monthTxs = f.txs.filter((x) => x.date.startsWith(month))
-  const byDay = monthTxs.reduce<Record<string, typeof monthTxs>>((acc, x) => ((acc[x.date] ??= []).push(x), acc), {})
+  const byDay = Object.entries(monthTxs.reduce<Record<string, typeof monthTxs>>((acc, x) => ((acc[x.date] ??= []).push(x), acc), {}))
+  const days = all ? byDay : byDay.slice(0, DAYS_SHOWN)
 
   const askGoal = (id: string, name: string) => {
     const v = prompt(fmt(t.finance.goalAddAsk, { name }))
@@ -260,84 +88,106 @@ function Spend({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean)
     const n = Number(v.replace(/\s/g, '').replace(',', '.'))
     if (Number.isFinite(n) && n !== 0) addToGoal(id, n).catch((e) => alert(e.message))
   }
+  const go = (n: number) => {
+    setAll(false)
+    setMonth(addMonths(y, m0, n))
+  }
+
+  /** строка категории: полоска — доля лимита или доля от самой большой траты */
+  const catRow = (cat: string, spent: number, limit?: number) => {
+    const status = limit ? budgetForecast(spent, limit, m.today, month).status : null
+    const color = status === 'over' ? 'var(--red)' : status === 'warn' ? 'var(--orange)' : 'var(--green)'
+    return (
+      <Row key={cat} icon={<CategoryIcon id={cat} size={34} />}>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="truncate">{catName(cat)}</span>
+            <span className="tabular shrink-0 font-semibold">
+              {limit ? <span className={status === 'over' ? 'text-red' : ''}>{fmt(t.finance.limitOf, { spent: money(spent), limit: money(limit) })}</span> : money(spent)}
+            </span>
+          </span>
+          <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-2">
+            <span className="block h-full rounded-full" style={{ width: `${Math.max(2, Math.min(1, spent / (limit ?? maxCat)) * 100)}%`, background: limit ? color : 'var(--blue)' }} />
+          </span>
+        </span>
+      </Row>
+    )
+  }
+
+  const base = Math.max(sum.income, sum.expense, 1)
 
   return (
     <>
-      <section className="rounded-[22px] bg-surface p-4">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-[17px] font-semibold capitalize">{formatMonth(month, locale)}</span>
-          <span className="flex gap-4 text-blue">
-            <button onClick={() => setMonth(addMonths(y, m0, -1))} aria-label="prev" className="active:opacity-50">
-              <ChevronLeft size={24} />
-            </button>
-            <button onClick={() => setMonth(addMonths(y, m0, 1))} aria-label="next" className="active:opacity-50">
-              <ChevronRight size={24} />
-            </button>
+      <section className="rounded-[22px] bg-surface px-4 pb-4 pt-2">
+        <MonthSwitch label={formatMonth(month, locale)} onPrev={() => go(-1)} onNext={() => go(1)} nextDisabled={isCurrent} />
+        <div className="mt-2 flex flex-col gap-3">
+          {(
+            [
+              [t.money.came, sum.income, 'var(--green)'],
+              [t.money.spent, sum.expense, 'var(--ink)'],
+            ] as const
+          ).map(([label, v, color]) => (
+            <span key={label} className="block">
+              <span className="flex items-baseline justify-between text-[16px]">
+                <span className="text-muted">{label}</span>
+                <span className="tabular text-[20px] font-extrabold tracking-[-0.4px]">{money(v)}</span>
+              </span>
+              <span className="mt-1 block h-2.5 overflow-hidden rounded-full bg-surface-2">
+                <span className="block h-full rounded-full transition-[width] duration-300" style={{ width: `${(v / base) * 100}%`, background: color }} />
+              </span>
+            </span>
+          ))}
+          <span className="flex items-baseline justify-between border-t border-line pt-3">
+            <span>
+              <span className="block font-bold">{sum.left >= 0 ? t.money.remained : t.money.overspent}</span>
+              {sum.left >= 0 && <span className="block text-[14px] text-muted">{t.money.remainedHint}</span>}
+            </span>
+            <span className={`tabular text-[24px] font-extrabold tracking-[-0.6px] ${sum.left >= 0 ? 'text-green' : 'text-red'}`}>{money(Math.abs(sum.left))}</span>
           </span>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          <div>
-            <p className="text-[13px] text-muted">{t.finance.income}</p>
-            <p className="tabular text-[19px] font-bold text-green">{money(sum.income)}</p>
-          </div>
-          <div>
-            <p className="text-[13px] text-muted">{t.finance.expense}</p>
-            <p className="tabular text-[19px] font-bold">{money(sum.expense)}</p>
-          </div>
-          <div>
-            <p className="text-[13px] text-muted">{t.money.toDebts}</p>
-            <p className="tabular text-[19px] font-bold">{money(sum.debtPayments)}</p>
-          </div>
+          {(prev.expense > 0 || sum.interest > 0) && (
+            <span className="block text-[14px] leading-[19px] text-muted">
+              {prev.expense > 0 && <span className="block">{fmt(isCurrent ? t.money.vsPrev : t.money.vsPrevFull, { sum: money(prev.expense) })}</span>}
+              {sum.interest > 0 && <span className="block">{fmt(t.money.ofThem, { sum: money(sum.interest) })}</span>}
+            </span>
+          )}
         </div>
       </section>
 
+      <Tiles
+        items={[
+          { label: t.money.accounts, Icon: CreditCard, onClick: () => navigate('/finance/accounts') },
+          { label: t.money.import, Icon: FileUp, onClick: () => navigate('/finance/import') },
+          { label: t.money.limits, Icon: Gauge, onClick: () => navigate(`/finance/budgets?m=${month}`) },
+          { label: t.money.analytics, Icon: ChartPie, onClick: () => navigate('/finance/analytics') },
+        ]}
+      />
+
       <Group
         header={
-          <span className="flex justify-between">
-            <span>{limited.length ? t.finance.limits : t.money.topCats}</span>
-            <button onClick={() => navigate(`/finance/budgets?m=${month}`)} className="normal-case text-blue">
-              {t.money.limitsBtn}
+          <span className="flex items-baseline justify-between">
+            <span>{t.money.whereTo}</span>
+            <button type="button" onClick={() => navigate('/finance/analytics')} className="text-[15px] font-semibold text-blue">
+              {t.money.allCats}
             </button>
           </span>
         }
       >
-        {limited.length === 0 && topCats.length === 0 && <Row title={<span className="text-muted">{t.finance.noOps}</span>} />}
-        {limited.length === 0 &&
-          topCats.map(([cat, v]) => <Row key={cat} icon={<CategoryIcon id={cat} />} title={catName(cat)} detail={money(v)} />)}
-        {limited.map(([cat, limit]) => {
-          const spent = sum.byCategory[cat] ?? 0
-          const fc = budgetForecast(spent, limit, m.today, month)
-          const color = fc.status === 'over' ? 'var(--red)' : fc.status === 'warn' ? 'var(--orange)' : 'var(--green)'
-          return (
-            <Row key={cat} icon={<CategoryIcon id={cat} />}>
-              <span className="min-w-0 flex-1">
-                <span className="flex justify-between gap-2">
-                  <span className="truncate">{catName(cat)}</span>
-                  <span className="tabular shrink-0 text-[15px] text-muted">{fmt(t.finance.limitOf, { spent: money(spent), limit: money(limit) })}</span>
-                </span>
-                <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-2">
-                  <span className="block h-full rounded-full" style={{ width: `${Math.min(1, spent / limit) * 100}%`, background: color }} />
-                </span>
-              </span>
-            </Row>
-          )
-        })}
+        {topCats.length === 0 && limited.length === 0 && <Row title={<span className="text-muted">{t.finance.noOps}</span>} />}
+        {limited.map(([cat, limit]) => catRow(cat, sum.byCategory[cat] ?? 0, limit))}
+        {rest.map(([cat, v]) => catRow(cat, v))}
       </Group>
 
-      {f.goals.length > 0 && (
-        <Group header={t.finance.goals}>
-          {f.goals.map((g) => {
-            const p = goalPlan(g, m.today)
-            return (
-              <Row
-                key={g.id}
-                icon={<IconTile Icon={Target} color="var(--blue)" />}
-                title={g.name}
-                subtitle={`${formatMoney(g.saved, locale, g.currency ?? 'UAH')} / ${formatMoney(g.target, locale, g.currency ?? 'UAH')} · ${Math.round(p.progress * 100)}%`}
-                detail={
+      <Group header={t.finance.goals}>
+        {f.goals.map((g) => {
+          const p = goalPlan(g, m.today)
+          return (
+            <Row key={g.id} icon={<IconTile Icon={Target} color="var(--blue)" />} onClick={() => navigate(`/finance/goals/${g.id}`)}>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="truncate font-semibold">{g.name}</span>
                   <span
                     role="button"
-                    className="font-semibold text-blue"
+                    className="shrink-0 font-semibold text-blue"
                     onClick={(e) => {
                       e.stopPropagation()
                       askGoal(g.id, g.name)
@@ -345,32 +195,44 @@ function Spend({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean)
                   >
                     {t.finance.goalAdd}
                   </span>
-                }
-                onClick={() => navigate(`/finance/goals/${g.id}`)}
-              />
-            )
-          })}
-        </Group>
-      )}
-
-      {Object.entries(byDay).map(([date, list]) => (
-        <Group key={date} header={dayHeader(date, locale)}>
-          {list.map((x) => (
-            <TxRow key={x.id} tx={x} accounts={f.allAccounts} onClick={() => navigate(`/finance/tx/${x.id}`)} />
-          ))}
-        </Group>
-      ))}
-
-      <Group>
-        <Row icon={<IconTile Icon={CreditCard} color="var(--gray)" />} title={t.finance.accounts} chevron onClick={() => navigate('/finance/accounts')} />
-        <Row icon={<IconTile Icon={FileUp} color="var(--blue)" />} title={t.finance.import} chevron onClick={() => navigate('/finance/import')} />
-        <Row icon={<IconTile Icon={ChartPie} color="var(--indigo)" />} title={t.finance.analytics} chevron onClick={() => navigate('/finance/analytics')} />
+                </span>
+                <span className="my-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-2">
+                  <span className="block h-full rounded-full bg-green" style={{ width: `${Math.max(2, p.progress * 100)}%` }} />
+                </span>
+                <span className="tabular block text-[14px] text-muted">
+                  {fmt(t.today.freeOf, { free: formatMoney(g.saved, locale, g.currency ?? 'UAH'), limit: formatMoney(g.target, locale, g.currency ?? 'UAH') })}
+                </span>
+              </span>
+            </Row>
+          )
+        })}
         {f.goals.length === 0 && (
           <ActionRow icon={<Target size={20} />} onClick={() => navigate('/finance/goals/new')}>
             {t.finance.newGoal}
           </ActionRow>
         )}
       </Group>
+
+      {days.length > 0 && (
+        <section className="flex flex-col gap-4">
+          <h2 className="px-1 text-[17px] font-bold leading-[22px]">{t.money.recent}</h2>
+          {days.map(([date, list]) => (
+            <div key={date}>
+              <h3 className="mb-1.5 px-1 text-[14px] font-semibold text-muted first-letter:uppercase">{dayHeader(date, locale)}</h3>
+              <div className="overflow-hidden rounded-[18px] bg-surface">
+                {list.map((x) => (
+                  <TxRow key={x.id} tx={x} accounts={f.allAccounts} onClick={() => navigate(`/finance/tx/${x.id}`)} />
+                ))}
+              </div>
+            </div>
+          ))}
+          {!all && byDay.length > DAYS_SHOWN && (
+            <button type="button" onClick={() => setAll(true)} className="rounded-[18px] bg-surface py-3.5 font-semibold text-blue active:opacity-70">
+              {fmt(t.money.showAll, { n: monthTxs.length })}
+            </button>
+          )}
+        </section>
+      )}
 
       <QuickAddSheet open={adding} onClose={() => setAdding(false)} accounts={f.accounts} debts={m.debts} rates={m.rates} />
     </>

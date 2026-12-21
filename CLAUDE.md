@@ -12,6 +12,6 @@ Vite + React + TypeScript + Tailwind, Firebase (Google-вход, Firestore `hous
 ## Разработка
 
 - Репозиторий публичный. Не коммить личные данные: суммы, имена, почту, номера карт, ключи. Папка `seed/` в .gitignore.
-- Проверка типов: `npm run typecheck`. Сборка: `npm run build`.
+- Проверка типов: `npm run typecheck`. Расчёты денег и долгов: `npm run test:money`. Сборка: `npm run build`.
 - Интерфейс в стиле iOS, тексты на русском и украинском (`src/i18n/ru.ts`, `uk.ts`).
 - Данные из чатов Claude записывает `scripts/claude/survivors.ts` (облачный чат Claude Code) и подключение `server/mcp.ts` для обычного чата Claude (Vercel, см. `docs/CONNECTOR.md`); общая логика — `scripts/claude/core.ts`. Журнал записей и отмена — коллекция `claudeLog`, вкладка «Claude» в приложении.
