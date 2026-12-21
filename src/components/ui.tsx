@@ -178,6 +178,38 @@ export function ActionRow({
   )
 }
 
+/** Крупные кнопки-ссылки в ряд: куда можно перейти с этого экрана. */
+export function Tiles({ items }: { items: { label: string; Icon: ComponentType<{ size?: number; strokeWidth?: number; className?: string }>; onClick: () => void }[] }) {
+  return (
+    <div className="flex gap-2">
+      {items.map(({ label, Icon, onClick }) => (
+        <button key={label} type="button" onClick={onClick} className="flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-[18px] bg-surface px-1 pb-2.5 pt-3 active:opacity-70">
+          <Icon size={22} strokeWidth={2} className="text-blue" />
+          <span className="w-full truncate text-center text-[13px] font-semibold">{label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Переключатель месяца: название и стрелки. */
+export function MonthSwitch({ label, onPrev, onNext, nextDisabled }: { label: string; onPrev: () => void; onNext: () => void; nextDisabled?: boolean }) {
+  const cls = 'grid size-10 place-items-center rounded-full text-blue active:bg-surface-2 disabled:opacity-30'
+  return (
+    <div className="flex items-center justify-between">
+      <span className="text-[17px] font-bold first-letter:uppercase">{label}</span>
+      <span className="-mr-2 flex">
+        <button type="button" onClick={onPrev} aria-label="←" className={cls}>
+          <ChevronLeft size={24} />
+        </button>
+        <button type="button" onClick={onNext} disabled={nextDisabled} aria-label="→" className={cls}>
+          <ChevronRight size={24} />
+        </button>
+      </span>
+    </div>
+  )
+}
+
 /* ───────────────────────── Кнопки и переключатели ───────────────────────── */
 
 export function Button({

@@ -11,6 +11,7 @@ import {
   CircleAlert,
   CirclePlus,
   Coffee,
+  CreditCard,
   Ellipsis,
   Fuel,
   Gift,
@@ -29,6 +30,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { setDoc } from 'firebase/firestore'
+import { Segmented } from '../../components/ui'
 import { useAuth } from '../../auth/AuthProvider'
 import { useI18n } from '../../i18n'
 import { useLiveDoc } from '../../lib/hooks'
@@ -104,9 +106,7 @@ export function TxRow({ tx, accounts, onClick }: { tx: WithId<Transaction>; acco
         <span className="min-w-0 flex-1">
           <span className="block truncate leading-[22px]">{tx.description || catName(tx.categoryId)}</span>
           <span className="block truncate text-[13px] leading-[18px] text-muted">
-            {catName(tx.categoryId) !== '—' && !debt ? catName(tx.categoryId) + ' · ' : ''}
-            {whoLabel(tx.who)}
-            {acc ? ` · ${acc.name}` : ''}
+            {[catName(tx.categoryId) !== '—' && !debt ? catName(tx.categoryId) : '', whoLabel(tx.who), acc?.name].filter(Boolean).join(', ')}
             {credit && <CircleAlert size={12} className="ml-1 inline text-red" />}
           </span>
         </span>
@@ -203,7 +203,7 @@ export function QuickAddSheet({
 
   const cats = type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES
   const chip = (active: boolean) =>
-    `shrink-0 rounded-full px-3 py-1.5 text-[15px] transition ${active ? 'bg-blue text-white' : 'bg-surface-2 text-ink'}`
+    `shrink-0 rounded-full px-3.5 py-2 text-[15px] font-medium transition ${active ? 'bg-ink text-bg' : 'bg-surface text-ink'}`
 
   return (
     <>
@@ -214,20 +214,19 @@ export function QuickAddSheet({
       )}
       {open && (
         <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40" onClick={onClose} role="dialog" aria-modal="true">
-          <div className="pb-safe mx-auto max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-[14px] bg-bg" onClick={(e) => e.stopPropagation()}>
+          <div className="pb-safe mx-auto max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-[26px] bg-bg" onClick={(e) => e.stopPropagation()}>
             <div className="sticky top-0 z-10 flex items-center justify-between bg-bg px-4 pb-2 pt-3">
-              <div className="flex rounded-[9px] bg-[rgba(118,118,128,0.12)] p-[2px]">
-                {(['expense', 'income'] as const).map((k) => (
-                  <button
-                    key={k}
-                    onClick={() => setType(k)}
-                    className={`h-7 rounded-[7px] px-4 text-[13px] font-semibold ${type === k ? 'bg-white text-black shadow-sm dark:bg-[#636366] dark:text-white' : ''}`}
-                  >
-                    {k === 'expense' ? t.finance.typeExpense : t.finance.typeIncome}
-                  </button>
-                ))}
+              <div className="w-[230px]">
+                <Segmented
+                  value={type}
+                  onChange={setType}
+                  options={[
+                    { value: 'expense', label: t.finance.typeExpense },
+                    { value: 'income', label: t.finance.typeIncome },
+                  ]}
+                />
               </div>
-              <button onClick={onClose} aria-label={t.common.cancel} className="grid size-8 place-items-center rounded-full bg-surface-2 text-muted">
+              <button onClick={onClose} aria-label={t.common.cancel} className="grid size-10 place-items-center rounded-full bg-surface-2 text-muted">
                 <X size={18} strokeWidth={2.5} />
               </button>
             </div>
@@ -241,7 +240,8 @@ export function QuickAddSheet({
                   onChange={(e) => setAmountText(e.target.value)}
                   placeholder="0"
                   aria-label={t.finance.amount}
-                  className={`tabular w-full min-w-0 bg-transparent text-center text-[52px] font-bold tracking-tight outline-none placeholder:text-faint ${type === 'income' ? 'text-green' : ''}`}
+                  style={{ width: `${Math.max(1, amountText.length) + 0.4}ch` }}
+                  className={`tabular min-w-0 max-w-[80%] bg-transparent text-center text-[56px] font-extrabold tracking-[-2px] outline-none placeholder:text-faint ${type === 'income' ? 'text-green' : ''}`}
                 />
                 <span className="text-[28px] font-semibold text-muted">{currency === 'UAH' ? '₴' : currency === 'USD' ? '$' : '€'}</span>
               </label>
@@ -256,7 +256,7 @@ export function QuickAddSheet({
               <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2">
                 {accounts.map((a) => (
                   <button key={a.id} onClick={() => setAccountId(a.id)} className={chip(accountId === a.id)}>
-                    {a.type === 'credit' && '💳 '}
+                    {a.type === 'credit' && <CreditCard size={15} className="-mt-0.5 mr-1 inline" />}
                     {a.name}
                   </button>
                 ))}
@@ -271,14 +271,14 @@ export function QuickAddSheet({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder={t.finance.comment}
-                  className="min-w-0 flex-1 rounded-xl bg-surface px-3 py-2 outline-none"
+                  className="min-w-0 flex-1 rounded-[14px] bg-surface px-3.5 py-2.5 outline-none"
                 />
                 <input
                   type="date"
                   value={date}
                   onChange={(e) => setDate(e.target.value || ymd(new Date()))}
                   aria-label={t.finance.date}
-                  className="w-[132px] rounded-xl bg-surface px-2 py-2 text-[15px] outline-none"
+                  className="w-[132px] rounded-[14px] bg-surface px-2 py-2.5 text-[16px] outline-none"
                 />
               </div>
 
@@ -286,8 +286,8 @@ export function QuickAddSheet({
               <div className="grid grid-cols-4 gap-x-2 gap-y-3 pb-4">
                 {cats.map((c) => (
                   <button key={c.id} onClick={() => save(c.id)} disabled={!valid} className="flex flex-col items-center gap-1 transition active:scale-95 disabled:opacity-40">
-                    <CategoryIcon id={c.id} size={46} />
-                    <span className="line-clamp-2 text-center text-[11px] leading-[13px]">{c[locale.startsWith('uk') ? 'uk' : 'ru']}</span>
+                    <CategoryIcon id={c.id} size={50} />
+                    <span className="line-clamp-2 text-center text-[12px] leading-[14px]">{c[locale.startsWith('uk') ? 'uk' : 'ru']}</span>
                   </button>
                 ))}
               </div>

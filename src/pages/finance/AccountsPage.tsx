@@ -9,18 +9,25 @@ import { useDebtsData } from '../../features/debts/data'
 import { deleteAccount, saveAccount, useFinanceData } from '../../features/finance/data'
 import { useFamily } from '../../features/finance/ui'
 import { formatDay, formatMoney } from '../../lib/format'
+import { isOwnMoneyAccount, toUah } from '../../features/debts/calc'
 import { BANKS } from '../../features/finance/banks'
 
 const TYPE_ICON = { debit: Wallet, credit: CreditCard, cash: Banknote, savings: PiggyBank }
 const TYPE_COLOR = { debit: 'var(--blue)', credit: 'var(--red)', cash: 'var(--green)', savings: 'var(--indigo)' }
 
 export function AccountsPage() {
-  const { t, locale } = useI18n()
+  const { t, fmt, locale } = useI18n()
   const navigate = useNavigate()
   const f = useFinanceData()
   const d = useDebtsData()
   const { whoLabel } = useFamily()
-  const own = f.accounts.filter((a) => a.type !== 'credit').reduce((s, a) => s + (a.currency === 'UAH' ? a.balance : 0), 0)
+  // та же граница, что в «Наши деньги»: сбережения и кредитки отдельно
+  const own = f.accounts.filter(isOwnMoneyAccount).reduce((s, a) => s + toUah(a.balance, a.currency, d.rates), 0)
+  const groups = [
+    { title: t.accounts.groupOwn, list: f.accounts.filter(isOwnMoneyAccount) },
+    { title: t.accounts.groupSavings, list: f.accounts.filter((a) => a.type === 'savings') },
+    { title: t.today.creditFree, list: f.accounts.filter((a) => a.type === 'credit') },
+  ].filter((g) => g.list.length)
 
   /** Стандартный набор: наличные, Радабанк (зарплата) и кредитки, связанные с долгами. */
   const quickStart = async () => {
@@ -34,33 +41,37 @@ export function AccountsPage() {
 
   return (
     <Page title={t.accounts.title} back={{ to: '/money', label: t.nav.money }}>
-      <Group footer={t.accounts.balanceHint}>
-        <Row title={t.accounts.ownTotal} detail={<span className="font-semibold text-ink">{formatMoney(own, locale, 'UAH', 2)}</span>} />
-      </Group>
+      <section className="rounded-[22px] bg-surface p-4">
+        <p className="text-[15px] text-muted">{t.accounts.ownTotal}</p>
+        <p className="tabular text-[34px] font-extrabold leading-[1.2] tracking-[-1px]">{formatMoney(own, locale)}</p>
+        <p className="mt-1 text-[14px] leading-[19px] text-muted">{t.accounts.balanceHint}</p>
+      </section>
+      {f.accounts.length === 0 && (
+        <Group>
+          <Row title={<span className="text-muted">{t.accounts.empty}</span>} />
+        </Group>
+      )}
+      {groups.map(({ title, list }) => (
+        <Group key={title} header={title}>
+          {list.map((a) => (
+            <Row
+              key={a.id}
+              icon={<IconTile Icon={TYPE_ICON[a.type]} color={TYPE_COLOR[a.type]} />}
+              title={a.name}
+              subtitle={<span className="text-[14px]">{[whoLabel(a.owner), a.balanceDate ? fmt(t.today.asOf, { date: formatDay(a.balanceDate, locale) }) : ''].filter(Boolean).join(', ')}</span>}
+              detail={
+                <span className="block text-ink">
+                  <span className={a.balance > 0 ? 'font-semibold' : 'text-faint'}>{formatMoney(a.balance, locale, a.currency, a.balance % 1 ? 2 : 0)}</span>
+                  {a.type === 'credit' && a.creditLimit ? <span className="block text-[13px] text-muted">{fmt(t.accounts.ofLimit, { limit: formatMoney(a.creditLimit, locale, a.currency) })}</span> : null}
+                </span>
+              }
+              chevron
+              onClick={() => navigate(`/finance/accounts/${a.id}`)}
+            />
+          ))}
+        </Group>
+      ))}
       <Group>
-        {f.accounts.length === 0 && <Row title={<span className="text-muted">{t.accounts.empty}</span>} />}
-        {f.accounts.map((a) => (
-          <Row
-            key={a.id}
-            icon={<IconTile Icon={TYPE_ICON[a.type]} color={TYPE_COLOR[a.type]} />}
-            title={a.name}
-            subtitle={
-              <span className="text-[13px]">
-                {[a.bank !== '—' ? a.bank : '', t.accounts[a.type], whoLabel(a.owner), a.last4 ? `*${a.last4}` : '', a.balanceDate ? formatDay(a.balanceDate, locale) : '']
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-            }
-            detail={
-              <span className="text-ink">
-                {a.type === 'credit' ? `${t.accounts.available} ` : ''}
-                {formatMoney(a.balance, locale, a.currency, 2)}
-              </span>
-            }
-            chevron
-            onClick={() => navigate(`/finance/accounts/${a.id}`)}
-          />
-        ))}
         <ActionRow icon={<Plus size={20} />} onClick={() => navigate('/finance/accounts/new')}>
           {t.accounts.add}
         </ActionRow>

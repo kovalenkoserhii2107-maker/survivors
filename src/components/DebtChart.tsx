@@ -13,7 +13,7 @@ export interface ChartPoint {
  * Одна серия — легенда не нужна, заголовок над графиком называет её.
  * Касание/наведение показывает месяц и сумму.
  */
-export function DebtChart({ points, locale, height = 140, axis = true }: { points: ChartPoint[]; locale: string; height?: number; axis?: boolean }) {
+export function DebtChart({ points, locale, height = 140, axis = true, tone = 'surface' }: { points: ChartPoint[]; locale: string; height?: number; axis?: boolean; tone?: 'surface' | 'panel' }) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(320)
   const [hover, setHover] = useState<number | null>(null)
@@ -27,6 +27,12 @@ export function DebtChart({ points, locale, height = 140, axis = true }: { point
   }, [])
 
   if (points.length < 2) return null
+
+  // на тёмной панели — свои цвета
+  const c =
+    tone === 'panel'
+      ? { fact: 'var(--panel-ink)', plan: 'var(--panel-fill)', line: 'var(--panel-track)', text: 'var(--panel-muted)', ring: 'var(--panel)' }
+      : { fact: 'var(--ink)', plan: 'var(--green)', line: 'var(--line)', text: 'var(--muted)', ring: 'var(--surface)' }
 
   const padL = 0
   const padR = axis ? 4 : 0
@@ -70,31 +76,31 @@ export function DebtChart({ points, locale, height = 140, axis = true }: { point
         aria-label="График общего долга"
       >
         <defs>
-          <linearGradient id="debt-area" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="var(--green)" stopOpacity="0.25" />
-            <stop offset="1" stopColor="var(--green)" stopOpacity="0" />
+          <linearGradient id={`debt-area-${tone}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor={c.plan} stopOpacity="0.25" />
+            <stop offset="1" stopColor={c.plan} stopOpacity="0" />
           </linearGradient>
         </defs>
-        {axis && <line x1={padL} x2={padL + w} y1={y(0)} y2={y(0)} stroke="var(--line)" strokeWidth="1" />}
-        <path d={area} fill="url(#debt-area)" />
-        {factEnd > 0 && <path d={path(0, factEnd)} fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinejoin="round" />}
+        {axis && <line x1={padL} x2={padL + w} y1={y(0)} y2={y(0)} stroke={c.line} strokeWidth="1" />}
+        <path d={area} fill={`url(#debt-area-${tone})`} />
+        {factEnd > 0 && <path d={path(0, factEnd)} fill="none" stroke={c.fact} strokeWidth="2" strokeLinejoin="round" />}
         <path
           d={path(factEnd, points.length - 1)}
           fill="none"
-          stroke="var(--green)"
-          strokeWidth="2"
+          stroke={c.plan}
+          strokeWidth="2.5"
           strokeDasharray="5 4"
           strokeLinejoin="round"
         />
         {/* точка «сейчас» */}
-        <circle cx={x(factEnd)} cy={y(points[factEnd].totalUah)} r="4.5" fill="var(--ink)" stroke="var(--surface)" strokeWidth="2" />
+        <circle cx={x(factEnd)} cy={y(points[factEnd].totalUah)} r="4.5" fill={c.fact} stroke={c.ring} strokeWidth="2" />
         {ticks.map((i) => (
           <text
             key={i}
             x={x(i)}
             y={height - 6}
-            fontSize="11"
-            fill="var(--muted)"
+            fontSize="12"
+            fill={c.text}
             textAnchor={i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}
           >
             {formatMonthShort(points[i].month, locale)}
@@ -102,14 +108,14 @@ export function DebtChart({ points, locale, height = 140, axis = true }: { point
         ))}
         {hp && hover != null && (
           <g pointerEvents="none">
-            <line x1={x(hover)} x2={x(hover)} y1={padT} y2={y(0)} stroke="var(--muted)" strokeWidth="1" />
-            <circle cx={x(hover)} cy={y(hp.totalUah)} r="4.5" fill="var(--green)" stroke="var(--surface)" strokeWidth="2" />
+            <line x1={x(hover)} x2={x(hover)} y1={padT} y2={y(0)} stroke={c.text} strokeWidth="1" />
+            <circle cx={x(hover)} cy={y(hp.totalUah)} r="4.5" fill={c.plan} stroke={c.ring} strokeWidth="2" />
           </g>
         )}
       </svg>
       {hp && hover != null && (
         <div
-          className="pointer-events-none absolute top-0 z-10 rounded-lg bg-surface px-2.5 py-1.5 text-[13px] shadow-[0_4px_16px_rgba(0,0,0,0.15)]"
+          className="pointer-events-none absolute top-0 z-10 rounded-lg bg-surface text-ink px-2.5 py-1.5 text-[13px] shadow-[0_4px_16px_rgba(0,0,0,0.15)]"
           style={{ left: Math.min(Math.max(x(hover) - 70, 0), width - 140), width: 140 }}
         >
           <div className="text-muted">{formatMonth(hp.month, locale)}</div>

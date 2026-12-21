@@ -8,6 +8,7 @@ import { useI18n } from './i18n'
 import { useOnline } from './lib/hooks'
 import { applyUpdate, useUpdates } from './lib/updates'
 import { TodayPage } from './pages/TodayPage'
+import { DebtsPage } from './pages/DebtsPage'
 import { MoneyPage } from './pages/MoneyPage'
 import { ShopPage } from './pages/ShopPage'
 import { ClaudePage } from './pages/ClaudePage'
@@ -93,6 +94,7 @@ export default function App() {
           <Route path="/money" element={<MoneyPage />} />
           <Route path="/shop" element={<ShopPage />} />
           <Route path="/claude" element={<ClaudePage />} />
+          <Route path="/debts" element={<DebtsPage />} />
           <Route path="/debts/archive" element={<DebtArchivePage />} />
           <Route path="/debts/:id" element={<DebtPage />} />
           <Route path="/calendar" element={<CalendarPage />} />

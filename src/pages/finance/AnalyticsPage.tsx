@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Coins, Percent, Repeat } from 'lucide-react'
+import { Coins, Percent, Repeat } from 'lucide-react'
 import { useI18n } from '../../i18n'
-import { Group, IconTile, Page, Row } from '../../components/ui'
+import { Group, IconTile, MonthSwitch, Page, Row } from '../../components/ui'
 import { formatMoney, formatMonth, formatMonthShort } from '../../lib/format'
 import { addMonths, ym } from '../../features/debts/calc'
 import { useDebtsData } from '../../features/debts/data'
@@ -56,20 +56,12 @@ export function AnalyticsPage() {
 
   return (
     <Page title={t.analytics.title} back={{ to: '/money', label: t.nav.money }}>
-      <div className="flex items-center justify-between px-1">
-        <span className="text-[20px] font-semibold capitalize">{formatMonth(month, locale)}</span>
-        <span className="flex gap-4 text-blue">
-          <button onClick={() => setMonth(addMonths(y, m0, -1))} aria-label="prev">
-            <ChevronLeft size={24} />
-          </button>
-          <button onClick={() => setMonth(addMonths(y, m0, 1))} aria-label="next">
-            <ChevronRight size={24} />
-          </button>
-        </span>
+      <div className="px-1">
+        <MonthSwitch label={formatMonth(month, locale)} onPrev={() => setMonth(addMonths(y, m0, -1))} onNext={() => setMonth(addMonths(y, m0, 1))} nextDisabled={month >= d.today.slice(0, 7)} />
       </div>
 
       {/* Структура расходов: горизонтальные полосы по категориям */}
-      <Group header={`${t.analytics.structure} · ${money(sum.expense)}`}>
+      <Group header={`${t.analytics.structure}: ${money(sum.expense)}`}>
         {cats.length === 0 && <Row title={<span className="text-muted">{t.finance.noOps}</span>} />}
         {cats.map(([cat, v]) => (
           <Row key={cat} icon={<CategoryIcon id={cat} />}>
@@ -90,7 +82,7 @@ export function AnalyticsPage() {
 
       {/* Динамика: доходы и расходы за 6 месяцев */}
       <section className="rounded-[22px] bg-surface p-4">
-        <p className="text-[13px] uppercase text-muted">{t.analytics.dynamics}</p>
+        <p className="text-[15px] font-semibold text-ink">{t.analytics.dynamics}</p>
         <div className="mt-2 flex gap-4 text-[13px]">
           <span className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-sm bg-green" /> {t.finance.income}
