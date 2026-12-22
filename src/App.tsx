@@ -4,6 +4,7 @@ import { RefreshCw, WifiOff } from 'lucide-react'
 import { useAuth } from './auth/AuthProvider'
 import { LoginScreen } from './auth/LoginScreen'
 import { BottomNav } from './components/BottomNav'
+import { Toaster } from './components/Toast'
 import { useI18n } from './i18n'
 import { useOnline } from './lib/hooks'
 import { applyUpdate, useUpdates } from './lib/updates'
@@ -125,6 +126,7 @@ export default function App() {
         </Routes>
       </main>
       <BottomNav />
+      <Toaster />
     </HashRouter>
   )
 }

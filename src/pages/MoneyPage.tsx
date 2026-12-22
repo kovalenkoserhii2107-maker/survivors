@@ -166,7 +166,7 @@ function Family({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean
         header={
           <span className="flex items-baseline justify-between">
             <span>{t.money.whereTo}</span>
-            <button type="button" onClick={() => navigate('/finance/analytics')} className="text-[15px] font-semibold text-blue">
+            <button type="button" onClick={() => navigate('/finance/analytics')} className="relative after:absolute after:-inset-3 after:content-[''] text-[15px] font-semibold text-blue">
               {t.money.allCats}
             </button>
           </span>

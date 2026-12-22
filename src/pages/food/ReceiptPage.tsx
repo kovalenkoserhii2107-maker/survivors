@@ -76,7 +76,7 @@ export function ReceiptPage() {
     } catch {
       /* приватный режим */
     }
-    setAccountId(accounts.some((a) => a.id === last) ? last : (accounts.find((a) => a.type === 'debit')?.id ?? accounts[0].id))
+    setAccountId(accounts.some((a) => a.id === last && a.type !== 'credit') ? last : (accounts.find((a) => a.type === 'debit')?.id ?? accounts[0].id))
   }, [accounts]) // eslint-disable-line
 
   useEffect(() => setWho(myRole), [myRole])
@@ -94,10 +94,11 @@ export function ReceiptPage() {
       } catch {
         /* ignore */
       }
-      await addTransaction(
+      const { saved: stored } = await addTransaction(
         { type: 'expense', amount, currency: acc?.currency ?? 'UAH', categoryId: 'groceries', accountId, who, description: store.trim() || t.food.receiptDesc, date },
         { accounts, debts: d.debts, rates: d.rates, by: myName },
       )
+      await stored
       const batch = writeBatch(getDb())
       addToPantryBatch(batch, toPantry, f.pantry, myName)
       if (listId) finishListBatch(batch, listId, list.items)

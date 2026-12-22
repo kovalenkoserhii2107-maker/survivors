@@ -4,7 +4,7 @@ import { Check } from 'lucide-react'
 import { useAuth } from '../../auth/AuthProvider'
 import { useI18n } from '../../i18n'
 import { formatDay, formatMoney, formatMonth, formatMonthIn } from '../../lib/format'
-import type { Debt } from '../../types/models'
+import type { Debt, Payment } from '../../types/models'
 import {
   addMonths,
   daysBetween,
@@ -25,6 +25,7 @@ import {
 import { markPaid, unmarkPaid, useDebtsData } from './data'
 import { debtLeftShare, paidIdsOf } from '../home/summary'
 import { useConfirm } from '../../components/ActionSheet'
+import { toast } from '../../components/Toast'
 
 
 /**
@@ -183,7 +184,7 @@ export function DebtProgress({ debt: d, model: m, title }: { debt: WithId<Debt>;
 /** Кружок «оплачено» — нажали, и платёж отмечен у обоих. */
 export function PaidToggle({ item, debt, today }: { item: DueItem; debt?: WithId<Debt>; today: string }) {
   const { user } = useAuth()
-  const { t } = useI18n()
+  const { t, fmt, locale } = useI18n()
   const [busy, setBusy] = useState(false)
   const confirm = useConfirm()
   const paid = item.status === 'paid'
@@ -201,6 +202,12 @@ export function PaidToggle({ item, debt, today }: { item: DueItem; debt?: WithId
     const who = user?.displayName?.split(' ')[0] ?? user?.email ?? '?'
     // не ждём сервер — офлайн отметка тоже сохранится
     markPaid(item, debt, who).catch((e) => alert((e as Error).message))
+    // строка сразу уходит из списка — даём вернуть случайное нажатие
+    const payment = { id: item.id, debtId: item.debtId, dueDate: item.dueDate, amount: item.amount, paidAmount: item.amount, status: 'paid', source: 'manual' } as WithId<Payment>
+    toast({
+      text: fmt(t.debts.markedPaid, { name: debt.name, sum: formatMoney(item.amount, locale, item.currency) }),
+      undo: () => unmarkPaid(payment).catch((e) => alert((e as Error).message)),
+    })
     setTimeout(() => setBusy(false), 400)
   }
 
@@ -213,7 +220,7 @@ export function PaidToggle({ item, debt, today }: { item: DueItem; debt?: WithId
         e.stopPropagation()
         toggle()
       }}
-      className={`grid size-[26px] shrink-0 place-items-center rounded-full border-2 transition active:scale-90 ${
+      className={`relative grid size-[26px] shrink-0 after:absolute after:-inset-2.5 after:content-[''] place-items-center rounded-full border-2 transition active:scale-90 ${
         paid ? 'border-green bg-green text-white' : overdue ? 'border-red' : 'border-faint'
       }`}
     >

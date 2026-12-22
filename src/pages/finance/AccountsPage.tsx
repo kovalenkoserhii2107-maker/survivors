@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Banknote, CreditCard, PiggyBank, Plus, Wallet } from 'lucide-react'
 import { useI18n } from '../../i18n'
@@ -9,7 +9,8 @@ import { useDebtsData } from '../../features/debts/data'
 import { deleteAccount, saveAccount, useFinanceData } from '../../features/finance/data'
 import { useFamily } from '../../features/finance/ui'
 import { formatDay, formatMoney } from '../../lib/format'
-import { isOwnMoneyAccount, toUah } from '../../features/debts/calc'
+import { isOwnMoneyAccount, ownMoney, unbookedPayments, type WithId } from '../../features/debts/calc'
+import { toCashTx } from '../../features/home/summary'
 import { BANKS } from '../../features/finance/banks'
 
 const TYPE_ICON = { debit: Wallet, credit: CreditCard, cash: Banknote, savings: PiggyBank }
@@ -22,7 +23,16 @@ export function AccountsPage() {
   const d = useDebtsData()
   const { whoLabel } = useFamily()
   // та же граница, что в «Наши деньги»: сбережения и кредитки отдельно
-  const own = f.accounts.filter(isOwnMoneyAccount).reduce((s, a) => s + toUah(a.balance, a.currency, d.rates), 0)
+  // и те же суммы: остаток плюс операции после него, иначе экраны показывали бы разное
+  const counted = useMemo(() => ownMoney(f.accounts, f.txs.map(toCashTx), d.rates), [f.accounts, f.txs, d.rates])
+  const unbooked = unbookedPayments(d.payments, d.debts, f.accounts, f.txs.map(toCashTx), d.rates)
+  const own = counted.total - unbooked
+  const nowById = new Map(counted.byAccount.map((x) => [x.id, x.now]))
+  /** сейчас: свои — с учётом новых операций, кредитка — лимит минус долг */
+  const nowOf = (a: WithId<Account>) => {
+    const debt = a.type === 'credit' ? d.debts.find((x) => x.id === a.debtId) : undefined
+    return debt?.limit ? Math.max(0, debt.limit - debt.balance) : nowById.get(a.id) ?? a.balance
+  }
   const groups = [
     { title: t.accounts.groupOwn, list: f.accounts.filter(isOwnMoneyAccount) },
     { title: t.accounts.groupSavings, list: f.accounts.filter((a) => a.type === 'savings') },
@@ -45,6 +55,7 @@ export function AccountsPage() {
         <p className="text-[15px] text-muted">{t.accounts.ownTotal}</p>
         <p className="tabular text-[34px] font-extrabold leading-[1.2] tracking-[-1px]">{formatMoney(own, locale)}</p>
         <p className="mt-1 text-[14px] leading-[19px] text-muted">{t.accounts.balanceHint}</p>
+        {unbooked > 0.5 && <p className="mt-2 text-[14px] leading-[19px] text-muted">{fmt(t.today.unbookedNote, { sum: formatMoney(unbooked, locale) })}</p>}
       </section>
       {f.accounts.length === 0 && (
         <Group>
@@ -61,7 +72,7 @@ export function AccountsPage() {
               subtitle={<span className="text-[14px]">{[whoLabel(a.owner), a.balanceDate ? fmt(t.today.asOf, { date: formatDay(a.balanceDate, locale) }) : ''].filter(Boolean).join(', ')}</span>}
               detail={
                 <span className="block text-ink">
-                  <span className={a.balance > 0 ? 'font-semibold' : 'text-faint'}>{formatMoney(a.balance, locale, a.currency, a.balance % 1 ? 2 : 0)}</span>
+                  <span className={nowOf(a) > 0 ? 'font-semibold' : nowOf(a) < -0.5 ? 'font-semibold text-red' : 'text-faint'}>{formatMoney(nowOf(a), locale, a.currency)}</span>
                   {a.type === 'credit' && a.creditLimit ? <span className="block text-[13px] text-muted">{fmt(t.accounts.ofLimit, { limit: formatMoney(a.creditLimit, locale, a.currency) })}</span> : null}
                 </span>
               }
@@ -90,7 +101,7 @@ const EMPTY: Account = { name: '', bank: '', type: 'debit', owner: 'shared', cur
 export function AccountPage() {
   const { id = 'new' } = useParams()
   const isNew = id === 'new'
-  const { t, fmt } = useI18n()
+  const { t, fmt, locale } = useI18n()
   const navigate = useNavigate()
   const confirm = useConfirm()
   const f = useFinanceData()
@@ -108,6 +119,11 @@ export function AccountPage() {
       setForm(rest)
     }
   }, [stored, dirty])
+
+  // у кредитки с привязанным долгом «доступно» считается само, у своих счетов подсказываем сумму с новыми операциями
+  const cardDebt = form.type === 'credit' ? d.debts.find((x) => x.id === form.debtId && x.limit) : undefined
+  const now = stored && isOwnMoneyAccount(stored) ? ownMoney([stored], f.txs.map(toCashTx), d.rates).byAccount[0]?.now : undefined
+  const nowHint = now != null && Math.abs(now - form.balance) > 0.5 && !balanceTouched ? fmt(t.accounts.nowHint, { sum: formatMoney(now, locale, form.currency) }) : undefined
 
   const set = <K extends keyof Account>(k: K, v: Account[K]) => {
     setForm((x) => ({ ...x, [k]: v }))
@@ -163,7 +179,13 @@ export function AccountPage() {
           <NumberField label={t.debt.limit} value={form.creditLimit} onChange={(v) => set('creditLimit', v)} suffix="₴" />
         </Group>
       )}
-      <Group>
+      {cardDebt ? (
+        <Group footer={t.accounts.availableHint}>
+          <Row title={t.accounts.available} detail={<span className="tabular font-semibold text-ink">{formatMoney(Math.max(0, cardDebt.limit! - cardDebt.balance), locale, form.currency)}</span>} />
+          <ActionRow onClick={() => navigate(`/debts/${cardDebt.id}`)}>{t.accounts.openDebt}</ActionRow>
+        </Group>
+      ) : (
+      <Group footer={nowHint}>
         <NumberField
           label={form.type === 'credit' ? t.accounts.available : t.accounts.balance}
           value={form.balance}
@@ -171,9 +193,10 @@ export function AccountPage() {
             set('balance', v ?? 0)
             setBalanceTouched(true)
           }}
-          suffix="₴"
+          suffix={{ UAH: '₴', USD: '$', EUR: '€' }[form.currency]}
         />
       </Group>
+      )}
       {!isNew && (
         <Group>
           <ActionRow tone="red" onClick={archive}>

@@ -4,7 +4,7 @@
  */
 import { dueItems, expectedIncomes, nextMonthOutlook, ownMoney, payoffPace, simulatePlan, spendToday, unbookedPayments, type CashTx, type WithId } from '../src/features/debts/calc'
 import { monthSummary } from '../src/features/finance/calc'
-import { homeSummary } from '../src/features/home/summary'
+import { homeSummary, lifePerDay } from '../src/features/home/summary'
 import type { Account, Debt, IncomeSource, Payment, Transaction } from '../src/types/models'
 
 let failed = 0
@@ -87,6 +87,13 @@ eq('месяц: вторая сторона перевода не удваива
 const home = homeSummary({ debts: [loan], payments: [], incomes: [inc({ id: 'sal', kind: 'salary', dayOfMonth: 1 }), adv, inc({ id: 'wife', who: 'wife', kind: 'salary', dayOfMonth: undefined })], snapshots: [], rates: R, today: '2030-05-11', accounts: accs, txs: [] })
 eq('сводка: свои + аванс − платёж до зарплаты', [home.spend?.untilDate, home.spend?.free, home.spend?.days], ['2030-06-03', 1700, 23])
 eq('сводка: доход без дня прихода подсказан', home.spend?.noDay.map((x) => x.id), ['wife'])
+
+/* ── Сколько уходит на жизнь ── */
+eq(
+  'на жизнь в день: без процентов, переводов, второй стороны и сегодняшнего дня',
+  lifePerDay([tx({ amountUah: 300 }), tx({ amountUah: 3000, description: 'Нарахування відсотків' }), tx({ amountUah: 3000, categoryId: 'transfers' }), tx({ amountUah: 3000, counterpart: true }), tx({ amountUah: 3000, date: '2030-05-11' }), tx({ amountUah: 3000, date: '2030-04-01' })], '2030-05-11'),
+  10,
+)
 
 console.log(failed ? `\n✗ ошибок: ${failed}` : '\nВсе расчёты верны')
 process.exit(failed ? 1 : 0)

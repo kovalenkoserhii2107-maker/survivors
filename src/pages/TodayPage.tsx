@@ -8,13 +8,14 @@ import { Group, Page, Row } from '../components/ui'
 import { formatMoney, formatMonth } from '../lib/format'
 import { useLiveCollection } from '../lib/hooks'
 import type { Account, Menu, Transaction } from '../types/models'
-import { parseYmd, type WithId } from '../features/debts/calc'
+import { daysInMonth, isOwnMoneyAccount, parseYmd, ymd, type WithId } from '../features/debts/calc'
 import { setCashNow, useMonthlySnapshot } from '../features/debts/data'
 import { PaymentRow, useDebtsModel, useWarningText } from '../features/debts/model'
 import { QuickAddSheet } from '../features/finance/ui'
+import { BalanceSheet } from '../features/home/BalanceSheet'
 import { OurMoney } from '../features/home/OurMoney'
 import { SpendPanel } from '../features/home/SpendPanel'
-import { cashFrom, homeSummary, toCashTx } from '../features/home/summary'
+import { LIFE_DAYS, cashFrom, homeSummary, lifePerDay, toCashTx } from '../features/home/summary'
 import { FopReserveNudge } from './FopPages'
 
 /** Главный экран: сколько можно тратить сегодня, что скоро платить, когда свобода от долгов. */
@@ -30,6 +31,7 @@ export function TodayPage() {
   const menus = useLiveCollection<Menu>('menus', [where('status', '==', 'draft')], 'draft')
   const draftMenu = menus.data.find((x) => (x.days.at(-1)?.date ?? x.startDate) >= today)
   const [adding, setAdding] = useState(false)
+  const [balances, setBalances] = useState(false)
   const [showAlerts, setShowAlerts] = useState(false)
   const money = (v: number) => formatMoney(v, locale)
   const debtById = useMemo(() => new Map(debts.map((d) => [d.id, d])), [debts])
@@ -38,7 +40,11 @@ export function TodayPage() {
 
   // сколько можно тратить сегодня — общий расчёт (тот же, что у кухонного телевизора)
   const cash = settings?.cashNow
-  const since = cashFrom(settings, today, accountsLive.data as WithId<Account>[])
+  // для «сколько уходит на жизнь» нужны ещё и последние 30 дней
+  const from = parseYmd(today)
+  from.setDate(from.getDate() - LIFE_DAYS)
+  const cashSince = cashFrom(settings, today, accountsLive.data as WithId<Account>[])
+  const since = cashSince < ymd(from) ? cashSince : ymd(from)
   const recent = useLiveCollection<Transaction>('transactions', [where('date', '>=', since)], since)
   const home = useMemo(
     () =>
@@ -49,8 +55,9 @@ export function TodayPage() {
       }),
     [m, accountsLive.data, recent.data],
   )
+  const ownAccounts = accounts.filter(isOwnMoneyAccount)
   const askCash = () => {
-    if (home.spend?.byAccounts) return navigate('/finance/accounts')
+    if (ownAccounts.length) return setBalances(true)
     const v = prompt(t.today.cashAsk, cash != null ? String(Math.round(cash)) : '')
     if (v == null) return
     const n = Number(v.replace(/\s/g, '').replace(',', '.'))
@@ -68,6 +75,9 @@ export function TodayPage() {
   // пока данные не пришли, не показываем нули и ложные «просрочено»
   const loading = m.loading || accountsLive.loading || recent.loading
   const { pace, nextMonth: nm } = home
+  // хватит ли в следующем месяце, если жить как сейчас
+  const life = useMemo(() => lifePerDay(recent.data.map(toCashTx), today), [recent.data, today])
+  const nmGap = life * daysInMonth(Number(nm.month.slice(0, 4)), Number(nm.month.slice(5, 7)) - 1) - nm.left
 
   return (
     <Page
@@ -127,7 +137,7 @@ export function TodayPage() {
         header={
           <span className="flex items-baseline justify-between">
             <span>{allPaid ? t.today.allPaid : t.today.soon}</span>
-            <Link to="/calendar" className="text-[15px] font-semibold text-blue">
+            <Link to="/calendar" className="relative after:absolute after:-inset-3 after:content-[''] text-[15px] font-semibold text-blue">
               {t.cal.title}
             </Link>
           </span>
@@ -177,11 +187,18 @@ export function TodayPage() {
             subtitle={nm.left > 0 ? fmt(t.today.nmPerDay, { sum: money(nm.perDay) }) : undefined}
             detail={<span className={`font-bold ${nm.left >= 0 ? 'text-green' : 'text-red'}`}>{money(Math.abs(nm.left))}</span>}
           />
+          {life > 0 && nm.left > 0 && (
+            <Row
+              title={fmt(t.today.nmLife, { sum: money(life) })}
+              subtitle={<span className={nmGap > 0 ? 'text-red' : 'text-green'}>{fmt(nmGap > 0 ? t.today.nmGap : t.today.nmEnough, { sum: money(Math.abs(nmGap)) })}</span>}
+            />
+          )}
         </Group>
       )}
         </>
       )}
 
+      <BalanceSheet open={balances} onClose={() => setBalances(false)} accounts={ownAccounts} now={new Map((home.spend?.byAccounts ?? []).map((x) => [x.id, x.now]))} />
       <QuickAddSheet open={adding} onClose={() => setAdding(false)} accounts={accounts} debts={debts} rates={rates} />
     </Page>
   )

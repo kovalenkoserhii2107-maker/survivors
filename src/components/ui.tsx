@@ -47,7 +47,7 @@ export function Page({
       >
         <div className="relative mx-auto flex h-11 max-w-xl items-center justify-center px-4">
           {back && (
-            <Link to={back.to} className="absolute left-1 flex items-center text-[17px] text-blue active:opacity-50">
+            <Link to={back.to} className="absolute left-1 flex min-h-11 items-center text-[17px] text-blue active:opacity-50">
               <ChevronLeft size={30} strokeWidth={2.2} className="-mr-0.5" />
               {back.label}
             </Link>

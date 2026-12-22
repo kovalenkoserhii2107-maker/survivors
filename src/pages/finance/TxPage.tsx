@@ -5,7 +5,8 @@ import { useConfirm } from '../../components/ActionSheet'
 import { formatDay, formatMoney } from '../../lib/format'
 import type { Who } from '../../types/models'
 import { CATEGORIES } from '../../features/finance/categories'
-import { deleteTransaction, updateTransaction, useFinanceData } from '../../features/finance/data'
+import { deleteTransaction, moveTransaction, updateTransaction, useFinanceData } from '../../features/finance/data'
+import { useDebtsData } from '../../features/debts/data'
 import { CategoryIcon, useFamily } from '../../features/finance/ui'
 
 /** Просмотр и правка операции. Смена категории запоминается для магазина. */
@@ -15,6 +16,7 @@ export function TxPage() {
   const navigate = useNavigate()
   const confirm = useConfirm()
   const f = useFinanceData()
+  const d = useDebtsData()
   const { whoLabel } = useFamily()
   const tx = f.txs.find((x) => x.id === id)
 
@@ -42,13 +44,12 @@ export function TxPage() {
     <Page title={tx.description || '—'} back={{ to: '/money', label: t.nav.money }}>
       <section className="flex flex-col items-center gap-2 rounded-[22px] bg-surface p-5">
         <CategoryIcon id={tx.type === 'debt_payment' ? 'debt' : tx.categoryId} size={56} />
-        <p className={`tabular text-[34px] font-bold ${tx.type === 'income' ? 'text-green' : ''}`}>
+        <p className={`tabular text-[34px] font-extrabold tracking-[-1px] ${tx.type === 'income' ? 'text-green' : ''}`}>
           {tx.type === 'income' ? '+' : '−'}
           {formatMoney(tx.amount, locale, tx.currency, 2)}
         </p>
         <p className="text-[15px] text-muted">
-          {formatDay(tx.date, locale, true)} · {whoLabel(tx.who)}
-          {acc ? ` · ${acc.name}` : ''}
+          {[formatDay(tx.date, locale, true), whoLabel(tx.who), acc?.name].filter(Boolean).join(', ')}
         </p>
       </section>
 
@@ -69,7 +70,7 @@ export function TxPage() {
           label={t.finance.account}
           value={tx.accountId ?? ''}
           options={[{ value: '', label: t.finance.noAccount }, ...f.accounts.map((a) => ({ value: a.id, label: a.name }))]}
-          onChange={(v) => updateTransaction(tx, { accountId: v || undefined }, false)}
+          onChange={(v) => moveTransaction(tx, v || undefined, { accounts: f.allAccounts, debts: d.debts })}
         />
         <TextField label={t.finance.comment} value={tx.note} onChange={(v) => updateTransaction(tx, { note: v }, false)} />
         <Row title={t.finance.source} detail={tx.source === 'manual' ? t.finance.manual : tx.source.replace('import:', '')} />
