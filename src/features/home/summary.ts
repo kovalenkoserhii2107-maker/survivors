@@ -9,6 +9,7 @@ import {
   debtWarnings,
   dueDateIn,
   dueItems,
+  isBankCharge,
   isOpen,
   expectedIncomes,
   isOwnMoneyAccount,
@@ -93,6 +94,19 @@ export const toCashTx = (x: Transaction): CashTx => ({
   // запись ещё не дошла до сервера — значит, она самая свежая
   createdMs: x.createdAt?.toMillis?.() ?? Date.now(),
 })
+
+/** Сколько в среднем уходит на жизнь в день за последние 30 дней (без процентов банка и переводов людям). */
+export const LIFE_DAYS = 30
+export function lifePerDay(txs: CashTx[], today: string): number {
+  const from = parseYmd(today)
+  from.setDate(from.getDate() - LIFE_DAYS)
+  const since = ymd(from)
+  return (
+    txs
+      .filter((x) => x.type === 'expense' && !x.counterpart && x.date >= since && x.date < today && x.categoryId !== 'transfers' && !isBankCharge(x))
+      .reduce((a, x) => a + x.amountUah, 0) / LIFE_DAYS
+  )
+}
 
 export function homeSummary(i: HomeInput) {
   const { debts, rates, today, settings, snapshots } = i

@@ -31,6 +31,7 @@ import {
 } from 'lucide-react'
 import { setDoc } from 'firebase/firestore'
 import { Segmented } from '../../components/ui'
+import { toast } from '../../components/Toast'
 import { useAuth } from '../../auth/AuthProvider'
 import { useI18n } from '../../i18n'
 import { useLiveDoc } from '../../lib/hooks'
@@ -39,7 +40,7 @@ import { formatDay, formatMoney } from '../../lib/format'
 import type { Account, Currency, Debt, Household, Transaction, Who } from '../../types/models'
 import { ymd, type Rates, type WithId } from '../debts/calc'
 import { CATEGORY_BY_ID, EXPENSE_CATEGORIES, INCOME_CATEGORIES, type CategoryDef } from './categories'
-import { addTransaction } from './data'
+import { addTransaction, deleteTransaction } from './data'
 
 const ICONS: Record<string, LucideIcon> = {
   ShoppingCart, Coffee, Bus, Fuel, House, HeartPulse, Backpack, Shirt, Sofa, Repeat, Ticket, Sparkles, Gift, PawPrint,
@@ -75,11 +76,17 @@ export function useFamily() {
   const household = useLiveDoc<Household>(householdRef())
   const members = Object.entries(household.data?.members ?? {}).map(([uid, m]) => ({ uid, ...m }))
   const me = members.find((m) => m.uid === user?.uid)
-  const myRole: Who = me?.role ?? 'shared'
+  // роль не указана, а второй член семьи свою указал — значит, это вторая половина
+  const roleOf = (m?: { uid: string; role?: 'husband' | 'wife' }): 'husband' | 'wife' | undefined => {
+    if (!m || m.role || members.length !== 2) return m?.role
+    const other = members.find((x) => x.uid !== m.uid)?.role
+    return other && (other === 'husband' ? 'wife' : 'husband')
+  }
+  const myRole: Who = roleOf(me) ?? 'shared'
   const firstName = (n?: string) => n?.split(' ')[0]
   const whoLabel = (w: Who) => {
     if (w === 'shared') return t.finance.shared
-    const m = members.find((x) => x.role === w)
+    const m = members.find((x) => roleOf(x) === w)
     return firstName(m?.name) ?? (w === 'husband' ? t.accounts.husband : t.accounts.wife)
   }
   const myName = firstName(me?.name) ?? user?.email ?? '?'
@@ -150,7 +157,10 @@ export function QuickAddSheet({
   const [accountId, setAccountId] = useState<string | undefined>()
   const [date, setDate] = useState(ymd(new Date()))
   const [description, setDescription] = useState('')
-  const [toast, setToast] = useState<{ text: string; bad?: boolean } | null>(null)
+
+  // счета с деньгами первыми, потом кредитки, пустые — в конце
+  const rank = (a: Account) => (a.type === 'credit' ? 1 : a.balance > 0 ? 0 : 2)
+  const sorted = [...accounts].sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? b.balance - a.balance : 0))
 
   useEffect(() => {
     if (!open) return
@@ -164,11 +174,15 @@ export function QuickAddSheet({
     } catch {
       /* приватный режим */
     }
-    setAccountId(accounts.some((a) => a.id === last) ? last : accounts.find((a) => a.type === 'debit')?.id ?? accounts[0]?.id)
-    setTimeout(() => input.current?.focus(), 50)
+    // последний выбранный счёт, иначе свой (или общий) с самым большим остатком — но не пустой чужой
+    const mine = sorted.filter((a) => a.type !== 'credit' && (a.owner === myRole || a.owner === 'shared'))
+    // прошлую кредитку не подставляем: одна трата с неё не должна уводить в долг все следующие
+    setAccountId(accounts.some((a) => a.id === last && a.type !== 'credit') ? last : (mine[0] ?? sorted[0])?.id)
+    // сразу, без задержки: iPhone открывает клавиатуру только в ответ на само нажатие
+    input.current?.focus()
   }, [open]) // eslint-disable-line
 
-  if (!open && !toast) return null
+  if (!open) return null
 
   const amount = Number(amountText.replace(/\s/g, '').replace(',', '.'))
   const valid = Number.isFinite(amount) && amount > 0
@@ -192,13 +206,18 @@ export function QuickAddSheet({
     addTransaction(
       { type, amount, currency, categoryId, accountId, who, description: description.trim() || (cat ? cat[locale.startsWith('uk') ? 'uk' : 'ru'] : ''), date },
       { accounts, debts, rates, by: myName },
-    ).catch((e) => alert(e.message))
-    setToast(
-      isCredit
-        ? { text: fmt(t.finance.creditSpendShort, { debt: debt?.name ?? acc?.name ?? '', sum: formatMoney(amount, locale, currency) }), bad: true }
-        : { text: `${t.finance.saved}: ${formatMoney(amount, locale, currency)}` },
     )
-    setTimeout(() => setToast(null), isCredit ? 5000 : 1800)
+      .then(({ tx, saved }) => {
+        saved.catch((e) => alert(e.message))
+        toast({
+          text: isCredit
+            ? fmt(t.finance.creditSpendShort, { debt: debt?.name ?? acc?.name ?? '', sum: formatMoney(amount, locale, currency) })
+            : `${cat ? cat[locale.startsWith('uk') ? 'uk' : 'ru'] : t.finance.saved}: ${type === 'income' ? '+' : '−'}${formatMoney(amount, locale, currency)}${acc ? `, ${acc.name}` : ''}`,
+          bad: isCredit,
+          undo: () => deleteTransaction(tx, accounts).catch((e) => alert(e.message)),
+        })
+      })
+      .catch((e) => alert(e.message))
   }
 
   const cats = type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES
@@ -207,11 +226,6 @@ export function QuickAddSheet({
 
   return (
     <>
-      {toast && (
-        <div className="pt-safe pointer-events-none fixed inset-x-0 top-0 z-[60] flex justify-center px-4">
-          <div className={`mt-2 rounded-[22px] px-4 py-2.5 text-[15px] font-semibold text-white shadow-lg ${toast.bad ? 'bg-red' : 'bg-green'}`}>{toast.text}</div>
-        </div>
-      )}
       {open && (
         <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40" onClick={onClose} role="dialog" aria-modal="true">
           <div className="pb-safe mx-auto max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-[26px] bg-bg" onClick={(e) => e.stopPropagation()}>
@@ -254,7 +268,7 @@ export function QuickAddSheet({
                 ))}
               </div>
               <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2">
-                {accounts.map((a) => (
+                {sorted.map((a) => (
                   <button key={a.id} onClick={() => setAccountId(a.id)} className={chip(accountId === a.id)}>
                     {a.type === 'credit' && <CreditCard size={15} className="-mt-0.5 mr-1 inline" />}
                     {a.name}

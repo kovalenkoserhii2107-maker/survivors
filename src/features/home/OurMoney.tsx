@@ -26,7 +26,9 @@ export function OurMoney({ home, accounts, rates, onFix }: { home: HomeSummary; 
     .sort((a, b) => toUah(b.now, b.currency, rates) - toUah(a.now, a.currency, rates))
   const counted = own.filter((a) => a.type !== 'savings' && a.now > 0)
   const sum = counted.reduce((a, x) => a + toUah(x.now, x.currency, rates), 0)
-  const shown = open ? own : counted.slice(0, SHORT)
+  // счёт ушёл в минус — трату записали не туда или остаток устарел: показываем сразу
+  const minus = own.filter((a) => a.now < -0.5)
+  const shown = open ? own : [...counted.slice(0, SHORT), ...minus]
   const creditFree = home.credits.reduce((a, c) => a + c.free, 0)
   const hidden = own.length - Math.min(SHORT, counted.length)
   const tone = (i: number) => `color-mix(in srgb, var(--blue) ${[100, 62, 36, 22][Math.min(i, 3)]}%, var(--surface-2))`
@@ -45,6 +47,7 @@ export function OurMoney({ home, accounts, rates, onFix }: { home: HomeSummary; 
             ))}
           </span>
         )}
+        {spend.unbookedUah > 0.5 && <p className="mt-3 text-[14px] leading-[19px] text-muted">{fmt(t.today.unbookedNote, { sum: money(spend.unbookedUah) })}</p>}
       </div>
       {shown.map((a) => {
         const i = counted.findIndex((x) => x.id === a.id)
@@ -56,7 +59,7 @@ export function OurMoney({ home, accounts, rates, onFix }: { home: HomeSummary; 
               <span className="block truncate text-[16px] leading-[21px]">{a.name}</span>
               <span className="block text-[13px] leading-[17px] text-muted">{info}</span>
             </span>
-            <span className={`tabular shrink-0 text-right text-[16px] ${a.now > 0 ? 'font-semibold' : 'text-faint'}`}>
+            <span className={`tabular shrink-0 text-right text-[16px] ${a.now > 0 ? 'font-semibold' : a.now < -0.5 ? 'font-semibold text-red' : 'text-faint'}`}>
               {formatMoney(a.now, locale, a.currency)}
               {open && Math.abs(a.now - a.balance) > 0.5 && <span className="block text-[12px] font-normal text-muted">{fmt(t.today.moneyBase, { sum: formatMoney(a.balance, locale, a.currency) })}</span>}
             </span>

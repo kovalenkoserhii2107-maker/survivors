@@ -116,7 +116,7 @@ export function ListPage({ embedded }: { embedded?: boolean } = {}) {
       back={{ to: '/shop', label: t.nav.shop }}
       right={
         items.length > 0 ? (
-          <button type="button" onClick={() => setEditing((e) => !e)} className="active:opacity-50">
+          <button type="button" onClick={() => setEditing((e) => !e)} className="relative after:absolute after:-inset-3 after:content-[''] active:opacity-50">
             {editing ? t.food.done : t.food.edit}
           </button>
         ) : undefined
@@ -148,7 +148,7 @@ export function ListPage({ embedded }: { embedded?: boolean } = {}) {
           {totals.total > 0 && <span>≈ {money(totals.total)}</span>}
           {totals.savings > 0 && <span className="text-green">{fmt(t.food.savings, { sum: money(totals.savings) })}</span>}
           {embedded && (
-            <button type="button" onClick={() => setEditing((e) => !e)} className="ml-auto text-blue active:opacity-50">
+            <button type="button" onClick={() => setEditing((e) => !e)} className="relative after:absolute after:-inset-3 after:content-[''] ml-auto text-blue active:opacity-50">
               {editing ? t.food.done : t.food.edit}
             </button>
           )}

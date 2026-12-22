@@ -83,8 +83,8 @@ function debtEffectFor(t: { type: Transaction['type']; amount: number; date: str
 
 const clean = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '')) as T
 
-/** Ручная операция (за 2 тапа). */
-export async function addTransaction(input: NewTransaction, ctx: Ctx): Promise<string> {
+/** Ручная операция (за 2 тапа). saved — ответ сервера: без сети он придёт позже, экран его не ждёт. */
+export async function addTransaction(input: NewTransaction, ctx: Ctx): Promise<{ tx: WithId<Transaction>; saved: Promise<void> }> {
   const hash = await txHash(input.date, input.amount, input.currency, `${input.description}|${Date.now()}|${Math.random()}`)
   const id = txIdFromHash(hash)
   const { debtId, effect } = debtEffectFor(input, ctx)
@@ -101,8 +101,22 @@ export async function addTransaction(input: NewTransaction, ctx: Ctx): Promise<s
   const batch = writeBatch(getDb())
   batch.set(docRef('transactions', id), tx)
   if (debtId && effect) batch.update(docRef('debts', debtId), { balance: increment(effect) })
+  return { tx: { ...tx, id }, saved: batch.commit() }
+}
+
+/** Перенести операцию на другой счёт: трата, ушедшая на кредитку (или с неё), меняет и долг по карте. */
+export async function moveTransaction(tx: WithId<Transaction>, accountId: string | undefined, ctx: Pick<Ctx, 'accounts' | 'debts'>): Promise<void> {
+  const batch = writeBatch(getDb())
+  // платёж по долгу из календаря меняет остаток своего долга, а не карты — его не пересчитываем
+  if (tx.paymentId) batch.update(docRef('transactions', tx.id), { accountId: accountId ?? deleteField() })
+  else {
+    const next = debtEffectFor({ ...tx, accountId }, { ...ctx, rates: { USD: 0, EUR: 0 }, by: '' })
+    const oldDebt = ctx.accounts.find((a) => a.id === tx.accountId)?.debtId
+    batch.update(docRef('transactions', tx.id), { accountId: accountId ?? deleteField(), debtEffect: next.effect || deleteField() })
+    if (oldDebt && tx.debtEffect) batch.update(docRef('debts', oldDebt), { balance: increment(-tx.debtEffect) })
+    if (next.debtId && next.effect) batch.update(docRef('debts', next.debtId), { balance: increment(next.effect) })
+  }
   await batch.commit()
-  return id
 }
 
 /** Изменить операцию. Если поменяли категорию — запоминаем правило для этого мерчанта. */
@@ -245,6 +259,12 @@ export async function saveAccount(id: string | null, data: Account, balanceChang
   const stamp = balanceChanged ? { balanceDate: ymd(new Date()), balanceAt: serverTimestamp() as unknown as Timestamp } : {}
   await setDoc(docRef('accounts', newId), clean({ ...data, ...stamp }))
   return newId
+}
+/** Остатки сразу нескольких счетов (экран «Остатки»). */
+export async function saveBalances(list: { id: string; balance: number }[]): Promise<void> {
+  const batch = writeBatch(getDb())
+  for (const x of list) batch.update(docRef('accounts', x.id), { balance: x.balance, balanceDate: ymd(new Date()), balanceAt: serverTimestamp() })
+  await batch.commit()
 }
 export const deleteAccount = (id: string) => setDoc(docRef('accounts', id), { archived: true }, { merge: true })
 
