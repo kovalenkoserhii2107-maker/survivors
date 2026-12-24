@@ -99,12 +99,15 @@ export const setMemberRole = (uid: string, role: 'husband' | 'wife' | null) =>
 
 /** Строка операции в списке. */
 export function TxRow({ tx, accounts, onClick }: { tx: WithId<Transaction>; accounts: WithId<Account>[]; onClick?: () => void }) {
-  const { locale } = useI18n()
+  const { t, locale } = useI18n()
   const catName = useCategoryName()
   const { whoLabel } = useFamily()
   const acc = accounts.find((a) => a.id === tx.accountId)
   const income = tx.type === 'income'
   const debt = tx.type === 'debt_payment'
+  // между своими картами и вторая сторона перевода — не трата: бледнее, со знаком по этой карте
+  const own = tx.type === 'transfer' || Boolean(tx.counterpart)
+  const plus = income || ((own || debt) && tx.outgoing === false)
   const credit = acc?.type === 'credit' && tx.type === 'expense'
   return (
     <button type="button" onClick={onClick} className="ios-row tap flex w-full items-center gap-3 pl-4 text-left">
@@ -113,12 +116,12 @@ export function TxRow({ tx, accounts, onClick }: { tx: WithId<Transaction>; acco
         <span className="min-w-0 flex-1">
           <span className="block truncate leading-[22px]">{tx.description || catName(tx.categoryId)}</span>
           <span className="block truncate text-[13px] leading-[18px] text-muted">
-            {[catName(tx.categoryId) !== '—' && !debt ? catName(tx.categoryId) : '', whoLabel(tx.who), acc?.name].filter(Boolean).join(', ')}
+            {(own ? [t.finance.ownTransfer, acc?.name] : [debt ? t.finance.debtPayment : catName(tx.categoryId) !== '—' ? catName(tx.categoryId) : '', whoLabel(tx.who), acc?.name]).filter(Boolean).join(', ')}
             {credit && <CircleAlert size={12} className="ml-1 inline text-red" />}
           </span>
         </span>
-        <span className={`tabular shrink-0 text-right ${income ? 'text-green' : debt ? 'text-muted' : ''}`}>
-          {income ? '+' : '−'}
+        <span className={`tabular shrink-0 text-right ${income && !own ? 'text-green' : debt || own ? 'text-muted' : ''}`}>
+          {plus ? '+' : '−'}
           {formatMoney(tx.amount, locale, tx.currency, tx.amount % 1 ? 2 : 0)}
         </span>
       </span>

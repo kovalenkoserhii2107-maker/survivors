@@ -1,43 +1,61 @@
 import { useState } from 'react'
-import { Camera, MessageCircle, Sparkles, Undo2 } from 'lucide-react'
+import { Camera, ChevronDown, MessageCircle, Sparkles, Undo2 } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { useConfirm } from '../components/ActionSheet'
 import { Group, Page, Row } from '../components/ui'
-import { formatDateTime } from '../lib/format'
-import { CLAUDE_URL, undoLog, useClaudeLog } from '../features/claude/data'
+import { formatDay } from '../lib/format'
+import { ymd, type WithId } from '../features/debts/calc'
+import { CLAUDE_URL, undoLog, useClaudeLog, type ClaudeLog } from '../features/claude/data'
 import { useFamily } from '../features/finance/ui'
 
-const SHORT = 3
+/** Сколько записей показываем сразу; остальное — по кнопке. */
+const SHORT = 8
 
-/** Что записано: без технических путей базы и не больше трёх строк, остальное по нажатию. */
-function Lines({ lines }: { lines: string[] }) {
-  const { t, fmt } = useI18n()
+/** Запись журнала: коротко, а подробности и отмена — по нажатию. */
+function Entry({ x, busy, onUndo }: { x: WithId<ClaudeLog>; busy: boolean; onUndo: () => void }) {
+  const { t, locale } = useI18n()
   const [open, setOpen] = useState(false)
-  const human = lines.filter((l) => !/^(Изменено|Удалено): [\w-]+\//.test(l))
-  const shown = open ? human : human.slice(0, SHORT)
+  // технические пути базы людям не показываем
+  const lines = (x.lines ?? []).filter((l) => !/^(Изменено|Удалено): [\w-]+\//.test(l))
+  const time = x.at ? new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(x.at.toDate()) : ''
   return (
-    <>
-      {shown.map((l, i) => (
-        <span key={i} className="block text-[15px] leading-[21px] text-muted">
-          {l}
+    <div className="border-b border-line last:border-0">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="tap flex w-full items-start gap-3 px-4 py-3 text-left">
+        <span className="min-w-0 flex-1">
+          <span className={`leading-[21px] ${open ? 'block' : 'line-clamp-2'} ${x.undone ? 'text-muted line-through' : 'font-semibold'}`}>{x.summary}</span>
+          <span className="mt-0.5 block text-[13px] text-muted">{[x.by, time, x.undone ? `${t.claude.undone}${x.undoneBy ? ` (${x.undoneBy})` : ''}` : ''].filter(Boolean).join(', ')}</span>
         </span>
-      ))}
-      {human.length > shown.length && (
-        <button type="button" onClick={() => setOpen(true)} className="py-1 text-[15px] font-semibold text-blue active:opacity-60">
-          {fmt(t.claude.more, { n: human.length - shown.length })}
-        </button>
+        <ChevronDown size={18} className={`mt-1 shrink-0 text-faint transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="px-4 pb-3">
+          {lines.map((l, i) => (
+            <p key={i} className="py-0.5 text-[15px] leading-[21px] text-muted">
+              {l}
+            </p>
+          ))}
+          {!x.undone && (
+            <button type="button" onClick={onUndo} disabled={busy} className="mt-2 flex h-11 items-center gap-2 rounded-[14px] bg-surface-2 px-4 text-[15px] font-semibold text-red active:opacity-60 disabled:opacity-40">
+              <Undo2 size={17} /> {t.claude.undo}
+            </button>
+          )}
+        </div>
       )}
-    </>
+    </div>
   )
 }
 
 /** «Claude»: что Claude записал в приложение из ваших чатов, с отменой. */
 export function ClaudePage() {
-  const { t, locale } = useI18n()
+  const { t, fmt, locale } = useI18n()
   const confirm = useConfirm()
   const { myName } = useFamily()
   const log = useClaudeLog()
   const [busy, setBusy] = useState<string | null>(null)
+  const [all, setAll] = useState(false)
+  const days = Object.entries(
+    (all ? log.data : log.data.slice(0, SHORT)).reduce<Record<string, typeof log.data>>((acc, x) => ((acc[x.at ? ymd(x.at.toDate()) : ''] ??= []).push(x), acc), {}),
+  )
 
   const undo = async (id: string) => {
     const entry = log.data.find((x) => x.id === id)
@@ -67,29 +85,25 @@ export function ClaudePage() {
         </Group>
       )}
 
-      {log.data.length > 0 && (
-        <Group header={t.claude.added}>
-          {log.data.map((x) => (
-            <div key={x.id} className="ios-row flex w-full items-start gap-3 pl-4">
-              <span className="ios-row-inner flex min-w-0 flex-1 items-start gap-2 py-[11px] pr-4">
-                <span className="min-w-0 flex-1">
-                  <span className={`block leading-[22px] ${x.undone ? 'text-muted line-through' : 'font-semibold'}`}>{x.summary}</span>
-                  {!x.undone && <Lines lines={x.lines ?? []} />}
-                  <span className="mt-0.5 block text-[13px] text-muted">
-                    {x.by}
-                    {x.at ? `, ${formatDateTime(x.at.toDate(), locale)}` : ''}
-                    {x.undone ? `, ${t.claude.undone}${x.undoneBy ? ` (${x.undoneBy})` : ''}` : ''}
-                  </span>
-                </span>
-                {!x.undone && (
-                  <button type="button" onClick={() => undo(x.id)} disabled={busy === x.id} className="shrink-0 text-[15px] text-red active:opacity-50 disabled:opacity-40">
-                    {t.claude.undo}
-                  </button>
-                )}
-              </span>
+      {days.length > 0 && (
+        <section className="flex flex-col gap-4">
+          <h2 className="px-1 text-[17px] font-bold leading-[22px]">{t.claude.added}</h2>
+          {days.map(([day, list]) => (
+            <div key={day}>
+              <h3 className="mb-1.5 px-1 text-[14px] font-semibold text-muted first-letter:uppercase">{day ? formatDay(day, locale, true) : ''}</h3>
+              <div className="overflow-hidden rounded-[18px] bg-surface">
+                {list.map((x) => (
+                  <Entry key={x.id} x={x} busy={busy === x.id} onUndo={() => undo(x.id)} />
+                ))}
+              </div>
             </div>
           ))}
-        </Group>
+          {!all && log.data.length > SHORT && (
+            <button type="button" onClick={() => setAll(true)} className="rounded-[18px] bg-surface py-3.5 font-semibold text-blue active:opacity-70">
+              {fmt(t.claude.more, { n: log.data.length - SHORT })}
+            </button>
+          )}
+        </section>
       )}
     </Page>
   )

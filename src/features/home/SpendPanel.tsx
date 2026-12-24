@@ -45,6 +45,9 @@ export function SpendPanel({ home, today, onAdd, onSetCash }: { home: HomeSummar
     )
 
   const until = formatDay(s.untilDate, locale)
+  // какие именно платежи стоят до зарплаты
+  const dues = home.items.filter((x) => x.status === 'planned' && x.dueDate < s.untilDate)
+  const dueText = dues.slice(0, 3).map((x) => `${home.debtName(x.debtId)}, ${formatDay(x.dueDate, locale)}`).join('; ') + (dues.length > 3 ? '…' : '')
   const share = s.perDay > 0 ? Math.max(0, Math.min(1, s.left / s.perDay)) : 0
   const tomorrow = s.days > 1 ? Math.max(0, s.free) / (s.days - 1) : null
   const dense = days.length > 14
@@ -94,6 +97,7 @@ export function SpendPanel({ home, today, onAdd, onSetCash }: { home: HomeSummar
           {s.free < 0
             ? fmt(t.today.short, { date: until, sum: money(-s.free) })
             : fmt(s.paydayKind === 'salary' ? t.today.lasts : t.today.lastsOther, { date: until, days: s.days, sum: money(s.perDay) })}
+          {s.free < 0 && dueText && <span className="block text-[14px] text-panel-muted">{dueText}</span>}
         </span>
         <span className="sr-only">{t.today.how}</span>
         <ChevronDown size={20} className={`shrink-0 text-panel-muted transition-transform ${how ? 'rotate-180' : ''}`} />
@@ -108,7 +112,7 @@ export function SpendPanel({ home, today, onAdd, onSetCash }: { home: HomeSummar
               {line(x.name, `+${money(x.amountUah)}`, x.late ? fmt(t.today.howLate, { date: formatDay(x.date, locale) }) : formatDay(x.date, locale))}
             </span>
           ))}
-          {line(fmt(t.today.howDue, { date: until }), s.dueUah > 0 ? `−${money(s.dueUah)}` : money(0))}
+          {line(fmt(t.today.howDue, { date: until }), s.dueUah > 0 ? `−${money(s.dueUah)}` : money(0), s.free >= 0 ? dueText || undefined : undefined)}
           {line(fmt(t.today.howTotal, { days: s.days }), money(s.free), undefined, true)}
           {s.noDay.map((x) => (
             <button key={x.id} type="button" onClick={() => navigate('/more')} className="text-left text-[13px] text-panel-muted underline decoration-panel-track underline-offset-4 active:opacity-70">

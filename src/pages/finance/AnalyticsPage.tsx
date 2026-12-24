@@ -137,16 +137,16 @@ export function AnalyticsPage() {
       </Group>
 
       {/* Утечки */}
-      <Group header={t.analytics.leaks} footer={t.analytics.leaksHint}>
+      <Group header={leaks.length ? `${t.analytics.leaks}: ${fmt(t.analytics.perMonth, { sum: money(leaks.reduce((a, l) => a + l.monthly, 0)) })}` : t.analytics.leaks} footer={t.analytics.leaksHint}>
         {leaks.length === 0 && <Row title={<span className="text-muted">—</span>} />}
         {leaks.slice(0, 15).map((l) => (
           <Row
             key={l.kind + l.key}
-            icon={<IconTile Icon={l.kind === 'subscription' ? Repeat : l.kind === 'fee' ? Percent : Coins} color={l.kind === 'subscription' ? 'var(--indigo)' : l.kind === 'fee' ? 'var(--red)' : 'var(--orange)'} />}
-            title={l.title}
+            icon={<IconTile Icon={l.kind === 'subscription' || l.kind === 'yearly' ? Repeat : l.kind === 'small' ? Coins : Percent} color={l.kind === 'subscription' || l.kind === 'yearly' ? 'var(--indigo)' : l.kind === 'small' ? 'var(--orange)' : 'var(--red)'} />}
+            title={l.kind === 'interest' ? t.analytics.interest : l.kind === 'fee' ? t.analytics.fee : l.title}
             subtitle={
               <span className="text-[13px]">
-                {l.kind === 'subscription' ? t.analytics.subscription : l.kind === 'fee' ? t.analytics.fee : fmt(t.analytics.small, { n: l.count })}
+                {l.kind === 'subscription' ? t.analytics.subscription : l.kind === 'yearly' ? fmt(t.analytics.yearly, { sum: money(l.total) }) : l.kind === 'small' ? fmt(t.analytics.small, { n: l.count }) : fmt(t.analytics.total90, { sum: money(l.total) })}
               </span>
             }
             detail={<span className="text-ink">{fmt(t.analytics.perMonth, { sum: money(l.monthly) })}</span>}

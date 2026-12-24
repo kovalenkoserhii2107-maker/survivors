@@ -13,6 +13,7 @@ import { setCashNow, useMonthlySnapshot } from '../features/debts/data'
 import { PaymentRow, useDebtsModel, useWarningText } from '../features/debts/model'
 import { QuickAddSheet } from '../features/finance/ui'
 import { BalanceSheet } from '../features/home/BalanceSheet'
+import { StaleBalance } from '../features/home/StaleBalance'
 import { OurMoney } from '../features/home/OurMoney'
 import { SpendPanel } from '../features/home/SpendPanel'
 import { LIFE_DAYS, cashFrom, homeSummary, lifePerDay, toCashTx } from '../features/home/summary'
@@ -56,6 +57,7 @@ export function TodayPage() {
     [m, accountsLive.data, recent.data],
   )
   const ownAccounts = accounts.filter(isOwnMoneyAccount)
+  const nowById = new Map((home.spend?.byAccounts ?? []).map((x) => [x.id, x.now]))
   const askCash = () => {
     if (ownAccounts.length) return setBalances(true)
     const v = prompt(t.today.cashAsk, cash != null ? String(Math.round(cash)) : '')
@@ -104,6 +106,8 @@ export function TodayPage() {
 
       {!loading && (
         <>
+      {home.spend?.byAccounts && <StaleBalance accounts={accounts} now={nowById} total={home.spend.cashEstimate} rates={rates} today={today} onFix={askCash} />}
+
       {alerts.length > 0 && (
         <div className="-mt-3 overflow-hidden rounded-[18px] bg-surface">
           <button type="button" onClick={() => setShowAlerts((v) => !v)} aria-expanded={showAlerts} className="tap flex w-full items-center gap-3 px-4 py-3.5 text-left">
@@ -193,12 +197,15 @@ export function TodayPage() {
               subtitle={<span className={nmGap > 0 ? 'text-red' : 'text-green'}>{fmt(nmGap > 0 ? t.today.nmGap : t.today.nmEnough, { sum: money(Math.abs(nmGap)) })}</span>}
             />
           )}
+          {nm.left > 0 && (
+            <Row title={<span className="font-semibold text-blue">{fmt(t.today.nmLimits, { month: formatMonth(nm.month, locale).split(' ')[0] })}</span>} chevron onClick={() => navigate(`/finance/budgets?m=${nm.month}`)} />
+          )}
         </Group>
       )}
         </>
       )}
 
-      <BalanceSheet open={balances} onClose={() => setBalances(false)} accounts={ownAccounts} now={new Map((home.spend?.byAccounts ?? []).map((x) => [x.id, x.now]))} />
+      <BalanceSheet open={balances} onClose={() => setBalances(false)} accounts={ownAccounts} now={nowById} />
       <QuickAddSheet open={adding} onClose={() => setAdding(false)} accounts={accounts} debts={debts} rates={rates} />
     </Page>
   )

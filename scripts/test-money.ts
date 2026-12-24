@@ -2,8 +2,8 @@
  * Проверка главных расчётов: «можно тратить», «наши деньги», план погашения, итоги месяца.
  * Все данные выдуманные. Запуск: npm run test:money
  */
-import { dueItems, expectedIncomes, nextMonthOutlook, ownMoney, payoffPace, simulatePlan, spendToday, unbookedPayments, type CashTx, type WithId } from '../src/features/debts/calc'
-import { monthSummary } from '../src/features/finance/calc'
+import { dueItems, expectedIncomes, lifeBudget, nextMonthOutlook, ownMoney, payoffPace, simulatePlan, spendToday, unbookedPayments, type CashTx, type WithId } from '../src/features/debts/calc'
+import { lifeByCategory, findLeaks, matchDebtPayment, monthSummary, proposeLimits } from '../src/features/finance/calc'
 import { homeSummary, lifePerDay } from '../src/features/home/summary'
 import type { Account, Debt, IncomeSource, Payment, Transaction } from '../src/types/models'
 
@@ -94,6 +94,39 @@ eq(
   lifePerDay([tx({ amountUah: 300 }), tx({ amountUah: 3000, description: 'Нарахування відсотків' }), tx({ amountUah: 3000, categoryId: 'transfers' }), tx({ amountUah: 3000, counterpart: true }), tx({ amountUah: 3000, date: '2030-05-11' }), tx({ amountUah: 3000, date: '2030-04-01' })], '2030-05-11'),
   10,
 )
+
+/* ── Личный долг с датой возврата ── */
+const friend = { name: 'Друг', lender: '', kind: 'personal', currency: 'USD', balance: 10, ratePctMonthly: 0, paymentType: 'none', targetDate: '2030-05-25' } as unknown as Debt
+const owed: WithId<Debt> = { ...friend, id: 'friend' }
+const owedItems = dueItems([owed], [], '2030-05-01', '2030-12-31', R)
+eq('личный долг: один платёж на весь остаток в день возврата', owedItems.map((x) => [x.dueDate, x.amount, x.amountUah]), [['2030-05-25', 10, 400]])
+eq('личный долг: без даты в график не попадает', dueItems([{ ...owed, targetDate: undefined }], [], '2030-05-01', '2030-12-31', R).length, 0)
+eq('личный долг: просроченный не пропадает в новом месяце', dueItems([owed], [], '2030-06-01', '2030-12-31', R).map((x) => x.dueDate), ['2030-05-25'])
+const homeOwed = homeSummary({ debts: [loan, owed], payments: [], incomes: [inc({ id: 'sal', kind: 'salary', dayOfMonth: 1 }), adv], snapshots: [], rates: R, today: '2030-05-11', accounts: accs, txs: [] })
+eq('личный долг: вычитается из «можно тратить» до зарплаты', homeOwed.spend?.free, 1300)
+const planOwed = simulatePlan([loan, { ...owed, targetDate: '2030-08-10' }], { strategy: 'avalanche', extraMonthly: 0, today: '2030-05-11', rates: R })
+eq('личный долг: план гасит его в месяц возврата, бюджет не растёт', [planOwed.perDebt.friend.closeMonth, planOwed.monthlyBudget], ['2030-08', simulatePlan([loan], { strategy: 'avalanche', extraMonthly: 0, today: '2030-05-11', rates: R }).monthlyBudget])
+eq('покупка на 10 ₴ — не возврат 10 $', matchDebtPayment({ date: '2030-05-25', amount: 10, description: 'Хліб', type: 'expense' }, owedItems, [owed]), null)
+eq('на жизнь в текущем месяце: внесённые платежи тоже вычтены', lifeBudget([adv], [{ ...owedItems[0], status: 'paid' }], '2030-05', '2030-05-11', R), 600)
+
+/* ── Лимиты и утечки ── */
+const lim = proposeLimits({ utilities: 1000, groceries: 4000, cafe: 2000, subscriptions: 1000 }, 5000)
+const limSum = Object.values(lim).reduce((a, b) => a + b, 0)
+eq('лимиты: укладываются в сумму, обязательное не урезано', [limSum <= 5000 && limSum > 4800, lim.utilities, lim.groceries / 4000 > lim.cafe / 2000], [true, 1000, true])
+eq('лимиты: денег хватает — оставляем обычные траты', proposeLimits({ groceries: 1000, cafe: 500 }, 9000), { groceries: 1000, cafe: 500 })
+eq('лимиты: не хватает даже на обязательное', proposeLimits({ utilities: 1000 }, 500), { utilities: 500 })
+eq('траты на жизнь по категориям: без процентов', lifeByCategory([t({ amountUah: 300, categoryId: 'cafe', date: '2030-04-20' }), t({ amountUah: 900, categoryId: 'fees', description: 'Списання відсотків' })], '2030-05-11'), { cafe: 300 })
+const leaks = findLeaks(
+  [
+    t({ amountUah: 1200, categoryId: 'subscriptions', description: 'PLAYSTATION (годовая подписка)' }),
+    t({ amountUah: 300, categoryId: 'subscriptions', description: 'Ігри та застосунки: NETFLIX' }),
+    t({ amountUah: 300, categoryId: 'subscriptions', description: 'Netflix.com', date: '2030-04-05' }),
+    t({ amountUah: 600, categoryId: 'fees', description: 'Списання відсотків за квітень' }),
+    t({ amountUah: 900, categoryId: 'fees', description: 'Нарахування відсотків' }),
+  ],
+  '2030-05-11',
+)
+eq('утечки: проценты одной строкой, годовая на 12, сервис не дробится', leaks.map((l) => [l.kind, l.monthly]), [['interest', 500], ['subscription', 200], ['yearly', 100]])
 
 console.log(failed ? `\n✗ ошибок: ${failed}` : '\nВсе расчёты верны')
 process.exit(failed ? 1 : 0)

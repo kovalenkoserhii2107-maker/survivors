@@ -100,7 +100,10 @@ const installmentsLeft = (d: Debt): number => {
 
 /** Плановые даты и суммы платежей по долгу в диапазоне [from, to]. */
 export function scheduleFor(d: Debt, from: string, to: string): { dueDate: string; amount: number }[] {
-  if (!isOpen(d) || !d.paymentDay || d.paymentType === 'none') return []
+  if (!isOpen(d)) return []
+  // личный долг с датой возврата — один платёж на весь остаток в этот день
+  if (d.paymentType === 'none') return d.targetDate && d.targetDate >= from && d.targetDate <= to ? [{ dueDate: d.targetDate, amount: d.balance }] : []
+  if (!d.paymentDay) return []
   const out: { dueDate: string; amount: number }[] = []
 
   // Рассрочка с известной датой окончания: N оставшихся платежей, последний — в месяц endDate
@@ -157,7 +160,9 @@ export function dueItems(
   const debtMap = new Map(debts.map((d) => [d.id, d]))
 
   for (const d of debts) {
-    const start = d.trackFrom && d.trackFrom > from ? d.trackFrom : from
+    let start = d.trackFrom && d.trackFrom > from ? d.trackFrom : from
+    // не вернули в срок — личный долг остаётся просроченным и в следующих месяцах, а не пропадает
+    if (d.paymentType === 'none' && d.targetDate && d.targetDate < start) start = d.targetDate
     for (const s of scheduleFor(d, start, to)) {
       const id = paymentId(d.id, s.dueDate)
       if (byId.has(id)) continue // в этом месяце уже оплачено — покажем запись оплаты
@@ -514,6 +519,8 @@ export function simulatePlan(debts: WithId<Debt>[], opts: PlanOptions): PlanResu
   }
   const timeline = [{ month: month0, totalUah: st.reduce((a, s) => a + s.bal, 0) }]
 
+  // личный долг с датой возврата гасим целиком в его месяц
+  const isDue = (s: S, month: string) => s.d.paymentType === 'none' && !!s.d.targetDate && s.d.targetDate.slice(0, 7) <= month
   const minFor = (s: S) => (opts.minimumsOnly ? minPayment(s.d, balOf(s)) : plannedPayment(s.d, balOf(s))) * s.k
   let budget = 0
   let m = 0
@@ -533,8 +540,9 @@ export function simulatePlan(debts: WithId<Debt>[], opts: PlanOptions): PlanResu
       totalInterest += i
     }
 
-    const mins = live.map((s) => minFor(s))
-    if (m === 1) budget = mins.reduce((a, b) => a + b, 0) + opts.extraMonthly
+    // разовый возврат в постоянный бюджет месяца не входит
+    if (m === 1) budget = live.reduce((a, s) => a + minFor(s), 0) + opts.extraMonthly
+    const mins = live.map((s) => (isDue(s, month) ? s.bal : minFor(s)))
     let paid = 0
     live.forEach((s, idx) => {
       // платёж за этот месяц внесён заранее — остаток уже уменьшен, деньги бюджета на него не идут
@@ -616,6 +624,14 @@ export function nextMonthOutlook(incomes: WithId<IncomeSource>[], items: DueItem
   const payments = items.filter((i) => i.status === 'planned' && i.dueDate.startsWith(month)).reduce((a, i) => a + i.amountUah, 0)
   const left = income - payments
   return { month, income, payments, left, perDay: left / daysInMonth(y, m0) }
+}
+
+/** Сколько по плану остаётся на жизнь в этом или следующем месяце: регулярные доходы минус платежи по долгам. */
+export function lifeBudget(incomes: WithId<IncomeSource>[], items: DueItem[], month: string, today: string, rates: Rates): number {
+  const current = today.startsWith(month)
+  const income = incomes.filter((i) => !i.irregular).reduce((a, i) => a + toUah(i.amount, i.currency, rates), 0)
+  // в текущем месяце уже внесённые платежи тоже ушли из его доходов
+  return income - items.filter((i) => i.dueDate.startsWith(month) && (current || i.status === 'planned')).reduce((a, i) => a + i.amountUah, 0)
 }
 
 /** Изначальный порядок «куда идут лишние деньги» (для подсказок). */

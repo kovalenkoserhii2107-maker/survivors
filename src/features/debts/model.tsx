@@ -87,7 +87,7 @@ export function useDebtSubtitle() {
     if (pay > 0) parts.push(`${formatMoney(pay, locale, d.currency)}${t.debts.perMonth}`)
     if (d.paymentDay) parts.push(d.paymentDay >= 31 ? t.debts.lastDay : fmt(t.debts.day, { n: d.paymentDay }))
     if (d.kind === 'installment' && d.endDate) parts.push(`→ ${formatMonth(d.endDate.slice(0, 7), locale)}`)
-    if (d.targetDate) parts.push(`→ ${formatMonth(d.targetDate.slice(0, 7), locale)}`)
+    if (d.targetDate) parts.push(`→ ${formatDay(d.targetDate, locale)}`)
     return parts.join(' · ')
   }
 }
@@ -153,7 +153,9 @@ export function DebtProgress({ debt: d, model: m, title }: { debt: WithId<Debt>;
   let text: string
   if (d.kind === 'credit_card' && d.limit) text = over ? fmt(t.money.overLimit, { sum: money(d.balance - d.limit) }) : fmt(t.money.freeLimit, { sum: money(d.limit - d.balance) })
   else if (parts) text = fmt(t.money.paidN, { n: parts - partsLeft, total: parts })
-  else text = pay > 0 ? fmt(t.money.perMonth, { sum: money(pay) }) : t.money.noSchedule
+  else text = pay > 0 ? fmt(t.money.perMonth, { sum: money(pay) }) : d.targetDate
+      ? fmt(t.money.returnBy, { date: daysBetween(m.today, d.targetDate) < 300 ? formatDay(d.targetDate, locale) : formatMonth(d.targetDate.slice(0, 7), locale) })
+      : t.money.noSchedule
   const end = d.kind === 'installment' && d.endDate ? d.endDate.slice(0, 7) : close
 
   return (
