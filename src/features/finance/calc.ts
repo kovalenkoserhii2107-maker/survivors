@@ -2,7 +2,7 @@
  * Расчёты модуля «Финансы». Чистые функции — без React и Firebase.
  */
 import type { Debt, Goal, Transaction } from '../../types/models'
-import { daysBetween, daysInMonth, isBankCharge, parseYmd, type DueItem, type WithId } from '../debts/calc'
+import { daysBetween, daysInMonth, isBankCharge, parseYmd, ymd, type DueItem, type WithId } from '../debts/calc'
 import { CATEGORY_BY_ID, merchantKey } from './categories'
 
 /* ───────────── Дедупликация ───────────── */
@@ -95,10 +95,54 @@ export function goalPlan(goal: Goal, today: string): { left: number; monthsLeft:
   return { left, monthsLeft, perMonth: left / monthsLeft, progress }
 }
 
+/** Траты на жизнь по категориям за последние 30 дней (как «на жизнь уходит» на главном): без процентов банка и переводов. */
+export function lifeByCategory(txs: Transaction[], today: string): Record<string, number> {
+  const since = daysAgo(today, 30)
+  const out: Record<string, number> = {}
+  for (const t of txs) {
+    if (t.type !== 'expense' || t.counterpart || t.date < since || t.date >= today || t.categoryId === 'transfers' || isBankCharge(t)) continue
+    const c = t.categoryId ?? 'other'
+    out[c] = (out[c] ?? 0) + t.amountUah
+  }
+  return out
+}
+
+/** Насколько сильно можно урезать категорию: обязательное не трогаем, еду и дорогу — вполовину, остальное — почти до нуля. */
+const CUT: Record<string, number> = { utilities: 0, health: 0, kids: 0, fees: 0, groceries: 0.5, fuel: 0.5, transport: 0.5 }
+
+/** Обязательное: регулярный счёт за газ — не подписка, которую можно отключить */
+const CUT_LAST = new Set(['utilities', 'health', 'kids'])
+
+/** Лимиты, с которыми обычные траты уложатся в available: сначала режем необязательное. Округляем вниз до 50 ₴. */
+export function proposeLimits(avg: Record<string, number>, available: number): Record<string, number> {
+  const list = Object.entries(avg).filter(([, v]) => v >= 50)
+  if (available <= 0 || !list.length) return {}
+  const at = (r: number) => list.map(([c, v]) => [c, v * (1 - r * (CUT[c] ?? 0.9))] as const)
+  const sum = (x: readonly (readonly [string, number])[]) => x.reduce((a, [, v]) => a + v, 0)
+  let lo = 0
+  let hi = 1
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2
+    if (sum(at(mid)) > available) lo = mid
+    else hi = mid
+  }
+  const cut = sum(at(0)) <= available ? at(0) : at(hi)
+  // не хватает даже после урезания — делим то, что есть, поровну по долям
+  const k = Math.min(1, available / sum(cut))
+  return Object.fromEntries(cut.map(([c, v]) => [c, Math.floor((v * k) / 50) * 50] as const).filter(([, v]) => v > 0))
+}
+
 /* ───────────── Утечки ───────────── */
 
+const WINDOW = 90
+const daysAgo = (today: string, n: number) => {
+  const d = parseYmd(today)
+  d.setDate(d.getDate() - n)
+  return ymd(d)
+}
+
 export interface Leak {
-  kind: 'subscription' | 'small' | 'fee'
+  kind: 'subscription' | 'yearly' | 'small' | 'interest' | 'fee'
   key: string
   title: string
   count: number
@@ -107,41 +151,64 @@ export interface Leak {
   monthly: number
 }
 
+/** Один сервис банки пишут по-разному: «PLAYSTATION London», «Ігри та застосунки: PLAYSTATION». */
+const BRANDS: [RegExp, string][] = [
+  [/playstation/i, 'PlayStation'],
+  [/claude|anthropic/i, 'Claude'],
+  [/openai|chatgpt/i, 'ChatGPT'],
+  [/apple\.com|^apple\b|itunes/i, 'Apple'],
+  [/netflix/i, 'Netflix'],
+  [/youtube/i, 'YouTube'],
+  [/google/i, 'Google'],
+  [/spotify/i, 'Spotify'],
+  [/nintendo/i, 'Nintendo'],
+  [/fly\.io/i, 'Fly.io'],
+  [/midjourney/i, 'Midjourney'],
+  [/(^|[^\p{L}])(atb|атб)/iu, 'АТБ'],
+  [/silpo|сільпо|сильпо/i, 'Сільпо'],
+]
+const brandOf = (t: Transaction): string => {
+  const text = t.merchant || t.description
+  return BRANDS.find(([re]) => re.test(text))?.[1] ?? text.replace(/^[^:]{3,40}:\s+/, '')
+}
+
 /**
- * Утечки за последние 90 дней:
- *  - подписки: категория «Подписки» или один и тот же мерчант с похожей суммой в 2+ разных месяцах;
+ * Утечки за последние 90 дней, в пересчёте на месяц:
+ *  - проценты и отдельно комиссии — по одной строке;
+ *  - подписки: категория «Подписки» или один мерчант с похожей суммой в 2+ месяцах; годовая делится на 12;
  *  - мелкие частые траты: мерчант, у которого 5+ покупок до 300 ₴.
  */
 export function findLeaks(txs: Transaction[], today: string): Leak[] {
-  const from = parseYmd(today)
-  from.setDate(from.getDate() - 90)
-  const fromStr = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`
-  // переводы и снятие наличных — не утечки; проценты/комиссии — отдельный вид
-  const recent = txs.filter((t) => t.type === 'expense' && t.date >= fromStr && t.date <= today && t.categoryId !== 'transfers' && t.categoryId !== 'cash')
+  const since = daysAgo(today, WINDOW)
+  // переводы и снятие наличных — не утечки
+  const recent = txs.filter((t) => t.type === 'expense' && !t.counterpart && t.date >= since && t.date <= today && t.categoryId !== 'transfers' && t.categoryId !== 'cash')
 
-  const groups = new Map<string, Transaction[]>()
+  const groups = new Map<string, { kind?: Leak['kind']; title: string; list: Transaction[] }>()
   for (const t of recent) {
-    const key = merchantKey(t.merchant || t.description) || t.description
-    groups.set(key, [...(groups.get(key) ?? []), t])
+    const kind = isBankCharge(t) ? 'interest' : t.categoryId === 'fees' ? 'fee' : /годов|річн|annual|yearly/i.test(t.description) ? 'yearly' : undefined
+    const title = kind === 'interest' || kind === 'fee' ? '' : brandOf(t)
+    const key = `${kind ?? ''}|${title && (merchantKey(title) || title)}`
+    const g = groups.get(key)
+    if (g) g.list.push(t)
+    else groups.set(key, { kind, title, list: [t] })
   }
 
   const leaks: Leak[] = []
-  for (const [key, list] of groups) {
+  for (const [key, { kind, title, list }] of groups) {
     const total = list.reduce((a, t) => a + t.amountUah, 0)
+    const add = (k: Leak['kind'], n: number, sum: number, months: number) => leaks.push({ kind: k, key, title, count: n, total: sum, monthly: sum / months })
+    if (kind) {
+      add(kind, list.length, total, kind === 'yearly' ? 12 : 3)
+      continue
+    }
     const months = new Set(list.map((t) => t.date.slice(0, 7)))
     const amounts = list.map((t) => t.amountUah)
     const similar = Math.max(...amounts) - Math.min(...amounts) <= Math.max(20, Math.min(...amounts) * 0.1)
-    const isSub = list.some((t) => CATEGORY_BY_ID.get(t.categoryId ?? '')?.subscription) || (months.size >= 2 && similar && list.length <= months.size + 1)
-    const title = list[0].merchant || list[0].description
-    if (list[0].categoryId === 'fees') {
-      if (months.size >= 2 || list.length >= 3) leaks.push({ kind: 'fee', key, title, count: list.length, total, monthly: total / Math.max(1, months.size) })
-    } else if (isSub) leaks.push({ kind: 'subscription', key, title, count: list.length, total, monthly: total / Math.max(1, months.size) })
+    const isSub = list.some((t) => CATEGORY_BY_ID.get(t.categoryId ?? '')?.subscription) || (!CUT_LAST.has(list[0].categoryId ?? '') && months.size >= 2 && similar && list.length <= months.size + 1)
+    if (isSub) add('subscription', list.length, total, 3)
     else {
       const small = list.filter((t) => t.amountUah <= 300)
-      if (small.length >= 5) {
-        const s = small.reduce((a, t) => a + t.amountUah, 0)
-        leaks.push({ kind: 'small', key, title, count: small.length, total: s, monthly: s / 3 })
-      }
+      if (small.length >= 5) add('small', small.length, small.reduce((a, t) => a + t.amountUah, 0), 3)
     }
   }
   return leaks.sort((a, b) => b.monthly - a.monthly)
@@ -169,7 +236,8 @@ export function matchDebtPayment(
     const d = debts.find((x) => x.id === it.debtId)
     if (!d) continue
     const days = Math.abs(daysBetween(it.dueDate, t.date))
-    const exact = Math.abs(it.amount - t.amount) <= 1
+    // 80 $ и покупка на 80 ₴ — не одно и то же: по точной сумме сверяем только гривневые долги
+    const exact = it.currency === 'UAH' && Math.abs(it.amount - t.amount) <= 1
     const patterns = (d.matchPatterns ?? []).some((p) => p && text.includes(p.toLowerCase()))
     const lender = d.lender && text.includes(d.lender.toLowerCase())
     const words = DEBT_WORDS.test(text)

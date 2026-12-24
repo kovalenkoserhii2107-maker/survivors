@@ -114,6 +114,9 @@ function Family({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean
     )
   }
 
+  /** траты дня — так же, как в «Потратили»: без переводов между своими и платежей по долгам */
+  const daySpent = (list: typeof monthTxs) => list.reduce((a, x) => a + (x.type === 'expense' && !x.counterpart ? x.amountUah : 0), 0)
+
   const base = Math.max(sum.income, sum.expense, 1)
 
   return (
@@ -218,7 +221,10 @@ function Family({ adding, setAdding }: { adding: boolean; setAdding: (v: boolean
           <h2 className="px-1 text-[17px] font-bold leading-[22px]">{t.money.recent}</h2>
           {days.map(([date, list]) => (
             <div key={date}>
-              <h3 className="mb-1.5 px-1 text-[14px] font-semibold text-muted first-letter:uppercase">{dayHeader(date, locale)}</h3>
+              <h3 className="mb-1.5 flex justify-between px-1 text-[14px] font-semibold text-muted">
+                <span className="first-letter:uppercase">{dayHeader(date, locale)}</span>
+                {daySpent(list) >= 1 && <span className="tabular">{fmt(t.money.daySpent, { sum: money(daySpent(list)) })}</span>}
+              </h3>
               <div className="overflow-hidden rounded-[18px] bg-surface">
                 {list.map((x) => (
                   <TxRow key={x.id} tx={x} accounts={f.allAccounts} onClick={() => navigate(`/finance/tx/${x.id}`)} />
